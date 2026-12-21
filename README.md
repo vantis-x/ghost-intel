@@ -12,6 +12,7 @@
 
 <p align="center">
   <a href="https://getvantis.vercel.app">Website</a> ·
+  <a href="#quick-start">Quick start</a> ·
   <a href="#install">Install</a> ·
   <a href="docs/architecture.md">How it works</a> ·
   <a href="docs/privacy.md">Privacy</a> ·
@@ -34,6 +35,31 @@ It is a tool, not a checklist: what you ask for directly always wins.
   <br>
   <sub>Real cards, drawn by the real window. Every page in them is something the author built with Ghost Intel.</sub>
 </p>
+
+## Quick start
+
+**You need:** a Mac with Apple silicon (macOS 13 or newer), [Claude Code](https://code.claude.com) installed and logged in, and Apple's command line tools (run `xcode-select --install` in Terminal if you have never installed them).
+
+**1. Install.** In Claude Code, type these two lines, one at a time:
+
+```
+/plugin marketplace add vantis-x/ghost-intel
+/plugin install ghost-intel@ghost-intel
+```
+
+**2. Start a new Claude Code session** in the project you want to build in, so the plugin loads.
+
+**3. Build something with a look.** Prompt the way you always do, for example:
+
+```
+Build a landing page for a coffee subscription.
+```
+
+**4. Pick.** When a choice is yours, a card opens with real, built options. Click one, or press its number. Tab adds a note, N means none of these. The first card takes a few seconds longer, because the window is built on first use. A card you leave alone for about 20 seconds lets the build go on with its best guess.
+
+**5. Keep going.** Each pick is remembered on your Mac, so the next page starts closer to what you want. To read what it has learned, ask Claude Code to run `ghost-page print --project <folder name>`.
+
+There is nothing to set up. More detail is under [Install](#install), and removing it is under [Uninstall](#uninstall).
 
 ## What a session is like
 
