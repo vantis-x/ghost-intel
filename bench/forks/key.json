@@ -1,0 +1,386 @@
+{
+ "f01": {
+  "look": "badge",
+  "values": [
+   "dot",
+   "word",
+   "none"
+  ]
+ },
+ "f02": {
+  "look": "color",
+  "values": [
+   "tint",
+   "outline",
+   "grey",
+   "solid"
+  ]
+ },
+ "f03": {
+  "look": "badge",
+  "values": [
+   "count",
+   "word"
+  ]
+ },
+ "f04": {
+  "look": "weight",
+  "values": [
+   "bold",
+   "regular",
+   "medium",
+   "heavy"
+  ]
+ },
+ "f05": {
+  "look": "icon",
+  "values": [
+   "in a circle",
+   "before"
+  ]
+ },
+ "f06": {
+  "look": "color",
+  "values": [
+   "outline",
+   "grey",
+   "solid"
+  ]
+ },
+ "f07": {
+  "look": "corners",
+  "values": [
+   "very round",
+   "leaf",
+   "round",
+   "sharp"
+  ]
+ },
+ "f08": {
+  "look": "icon",
+  "values": [
+   "in a circle",
+   "after",
+   "none"
+  ]
+ },
+ "f09": {
+  "look": "corners",
+  "values": [
+   "round",
+   "sharp"
+  ]
+ },
+ "f10": {
+  "look": "edge",
+  "values": [
+   "hairline",
+   "none"
+  ]
+ },
+ "f11": {
+  "look": "icon",
+  "values": [
+   "after",
+   "none",
+   "before",
+   "in a circle"
+  ]
+ },
+ "f12": {
+  "look": "corners",
+  "values": [
+   "very round",
+   "sharp",
+   "round",
+   "leaf"
+  ]
+ },
+ "f13": {
+  "look": "icon",
+  "values": [
+   "after",
+   "before"
+  ]
+ },
+ "f14": {
+  "look": "icon",
+  "values": [
+   "none",
+   "in a circle"
+  ]
+ },
+ "f15": {
+  "look": "edge",
+  "values": [
+   "none",
+   "thick",
+   "hairline"
+  ]
+ },
+ "f16": {
+  "look": "corners",
+  "values": [
+   "sharp",
+   "round",
+   "very round"
+  ]
+ },
+ "f17": {
+  "look": "words",
+  "values": [
+   "excited",
+   "plain",
+   "friendly",
+   "formal"
+  ]
+ },
+ "f18": {
+  "look": "corners",
+  "values": [
+   "sharp",
+   "round",
+   "very round",
+   "leaf"
+  ]
+ },
+ "f19": {
+  "look": "badge",
+  "values": [
+   "count",
+   "none",
+   "dot"
+  ]
+ },
+ "f20": {
+  "look": "words",
+  "values": [
+   "formal",
+   "plain",
+   "excited",
+   "friendly"
+  ]
+ },
+ "f21": {
+  "look": "words",
+  "values": [
+   "formal",
+   "excited",
+   "friendly"
+  ]
+ },
+ "f22": {
+  "look": "words",
+  "values": [
+   "friendly",
+   "plain",
+   "formal"
+  ]
+ },
+ "f23": {
+  "look": "weight",
+  "values": [
+   "heavy",
+   "medium"
+  ]
+ },
+ "f24": {
+  "look": "icon",
+  "values": [
+   "after",
+   "none",
+   "before"
+  ]
+ },
+ "f25": {
+  "look": "spacing",
+  "values": [
+   "very airy",
+   "snug"
+  ]
+ },
+ "f26": {
+  "look": "edge",
+  "values": [
+   "thick",
+   "none"
+  ]
+ },
+ "f27": {
+  "look": "words",
+  "values": [
+   "formal",
+   "excited",
+   "friendly",
+   "plain"
+  ]
+ },
+ "f28": {
+  "look": "badge",
+  "values": [
+   "count",
+   "none",
+   "word"
+  ]
+ },
+ "f29": {
+  "look": "badge",
+  "values": [
+   "none",
+   "word",
+   "count"
+  ]
+ },
+ "f30": {
+  "look": "icon",
+  "values": [
+   "none",
+   "in a circle",
+   "after"
+  ]
+ },
+ "f31": {
+  "look": "color",
+  "values": [
+   "tint",
+   "outline"
+  ]
+ },
+ "f32": {
+  "look": "icon",
+  "values": [
+   "in a circle",
+   "after",
+   "none",
+   "before"
+  ]
+ },
+ "f33": {
+  "look": "icon",
+  "values": [
+   "none",
+   "before",
+   "in a circle",
+   "after"
+  ]
+ },
+ "f34": {
+  "look": "badge",
+  "values": [
+   "dot",
+   "none",
+   "count"
+  ]
+ },
+ "f35": {
+  "look": "edge",
+  "values": [
+   "dashed",
+   "none",
+   "hairline",
+   "thick"
+  ]
+ },
+ "f36": {
+  "look": "weight",
+  "values": [
+   "heavy",
+   "regular"
+  ]
+ },
+ "f37": {
+  "look": "badge",
+  "values": [
+   "word",
+   "count",
+   "dot"
+  ]
+ },
+ "f38": {
+  "look": "corners",
+  "values": [
+   "very round",
+   "round",
+   "leaf",
+   "sharp"
+  ]
+ },
+ "f39": {
+  "look": "weight",
+  "values": [
+   "bold",
+   "medium"
+  ]
+ },
+ "f40": {
+  "look": "corners",
+  "values": [
+   "very round",
+   "sharp"
+  ]
+ },
+ "f41": {
+  "look": "words",
+  "values": [
+   "formal",
+   "excited"
+  ]
+ },
+ "f42": {
+  "look": "words",
+  "values": [
+   "plain",
+   "formal",
+   "excited"
+  ]
+ },
+ "f43": {
+  "look": "corners",
+  "values": [
+   "round",
+   "very round",
+   "leaf",
+   "sharp"
+  ]
+ },
+ "f44": {
+  "look": "edge",
+  "values": [
+   "hairline",
+   "none",
+   "thick"
+  ]
+ },
+ "f45": {
+  "look": "depth",
+  "values": [
+   "soft shadow",
+   "offset shadow"
+  ]
+ },
+ "f46": {
+  "look": "corners",
+  "values": [
+   "leaf",
+   "round",
+   "very round",
+   "sharp"
+  ]
+ },
+ "f47": {
+  "look": "words",
+  "values": [
+   "friendly",
+   "formal",
+   "plain",
+   "excited"
+  ]
+ },
+ "f48": {
+  "look": "corners",
+  "values": [
+   "sharp",
+   "round"
+  ]
+ }
+}

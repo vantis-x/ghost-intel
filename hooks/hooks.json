@@ -1,0 +1,34 @@
+{
+  "description": "Ghost Intel: load the intent page at session start, note when each request starts, remind the agent once per request when it writes new UI with no intent choice (a guide, never a stop; GHOST_STRICT=1 denies that write instead), and wake the agent when a late pick arrives (Stop, background; GHOST_WAKE=0 turns that off). `|| exit 0`: a broken script never blocks a tool call.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          { "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/session-start.sh\" || exit 0", "timeout": 10 }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          { "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/prompt-nudge.sh\" || exit 0", "timeout": 5 }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          { "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/stop-wake.sh\"; [ $? -eq 2 ] && exit 2; exit 0", "async": true, "asyncRewake": true, "timeout": 86400 }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Write|Edit|Bash",
+        "hooks": [
+          { "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/fork-nudge.sh\" || exit 0", "timeout": 5 }
+        ]
+      }
+    ]
+  }
+}

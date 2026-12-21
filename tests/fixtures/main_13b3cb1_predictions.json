@@ -1,0 +1,346 @@
+[
+ {
+  "action": "ask",
+  "chance": 50,
+  "dial": null,
+  "evidence": 0.0,
+  "line": "none",
+  "pick": 0,
+  "probs": null,
+  "reason": "Nothing on the sheet covers this yet.",
+  "second": 1,
+  "show": [
+   0,
+   1
+  ],
+  "sure": 40,
+  "used": "guess"
+ },
+ {
+  "action": "ask",
+  "chance": 42,
+  "dial": "color",
+  "evidence": 0.42,
+  "line": "none",
+  "pick": 1,
+  "probs": [
+   0.255,
+   0.425,
+   0.32
+  ],
+  "reason": "From the general dials: on how loud the color is you sit near 1.2 of 4 (0 = colorless or muted, 4 = bright and saturated; 1 pick, mixed), and this option sits closest.",
+  "second": 2,
+  "show": [
+   1,
+   2
+  ],
+  "sure": 42,
+  "used": "dial"
+ },
+ {
+  "action": "ask",
+  "chance": 79,
+  "dial": "color",
+  "evidence": 1.16,
+  "line": "none",
+  "pick": 0,
+  "probs": [
+   0.787,
+   0.213
+  ],
+  "reason": "From the general dials: on how loud the color is you sit near 0.5 of 4 (0 = colorless or muted, 4 = bright and saturated; 2 picks, steady), and this option sits closest.",
+  "second": 1,
+  "show": [
+   0,
+   1
+  ],
+  "sure": 79,
+  "used": "dial"
+ },
+ {
+  "action": "ask",
+  "chance": 34,
+  "dial": "amount",
+  "evidence": 0.51,
+  "line": "none",
+  "pick": 3,
+  "probs": [
+   0.141,
+   0.317,
+   0.206,
+   0.336
+  ],
+  "reason": "From the general dials: on how much is shown you sit near 3 of 4 (0 = the bare minimum, 4 = packed with content; 1 pick, mixed), and this option sits closest.",
+  "second": 1,
+  "show": [
+   0,
+   1,
+   2,
+   3
+  ],
+  "sure": 34,
+  "used": "dial"
+ },
+ {
+  "action": "ask",
+  "chance": 65,
+  "dial": "color",
+  "evidence": 1.67,
+  "line": "none",
+  "pick": 2,
+  "probs": [
+   0.15,
+   0.199,
+   0.651
+  ],
+  "reason": "From the general dials: on how loud the color is you sit near 0.5 of 4 (0 = colorless or muted, 4 = bright and saturated; 3 picks, steady), and this option sits closest.",
+  "second": 1,
+  "show": [
+   0,
+   1,
+   2
+  ],
+  "sure": 65,
+  "used": "dial"
+ },
+ {
+  "action": "ask",
+  "chance": 81,
+  "dial": "color",
+  "evidence": 2.55,
+  "line": "none",
+  "pick": 0,
+  "probs": [
+   0.811,
+   0.189
+  ],
+  "reason": "From the general dials: on how loud the color is you sit near 0.3 of 4 (0 = colorless or muted, 4 = bright and saturated; 4 picks, steady), and this option sits closest.",
+  "second": 1,
+  "show": [
+   0,
+   1
+  ],
+  "sure": 81,
+  "used": "dial"
+ },
+ {
+  "action": "ask",
+  "chance": 52,
+  "dial": "amount",
+  "evidence": 0.09,
+  "line": "none",
+  "pick": 0,
+  "probs": [
+   0.521,
+   0.479
+  ],
+  "reason": "From the general dials: on how much is shown you sit near 0.5 of 4 (0 = the bare minimum, 4 = packed with content; 2 picks, steady), and this option sits closest.",
+  "second": 1,
+  "show": [
+   0,
+   1
+  ],
+  "sure": 52,
+  "used": "dial"
+ },
+ {
+  "lean_dials": {
+   "amount": [
+    {
+     "c": 1,
+     "id": "M1",
+     "k": "button",
+     "p": "alpha",
+     "v": [
+      1,
+      3,
+      2
+     ],
+     "w": 1.5
+    },
+    {
+     "c": 0,
+     "id": "M3",
+     "k": "button",
+     "p": "alpha",
+     "v": [
+      0,
+      4,
+      2,
+      3
+     ],
+     "w": 3.0
+    },
+    {
+     "c": 0,
+     "id": "M6",
+     "k": "button",
+     "p": "alpha",
+     "v": [
+      1,
+      3
+     ],
+     "w": 1.5
+    }
+   ],
+   "color": [
+    {
+     "c": 1,
+     "id": "M0",
+     "k": "button",
+     "p": "alpha",
+     "v": [
+      4,
+      1
+     ],
+     "w": 1.5
+    },
+    {
+     "c": 1,
+     "id": "M1",
+     "k": "button",
+     "p": "alpha",
+     "v": [
+      3,
+      0,
+      2
+     ],
+     "w": 1.5
+    },
+    {
+     "c": 0,
+     "id": "M2",
+     "k": "button",
+     "p": "alpha",
+     "v": [
+      1,
+      4
+     ],
+     "w": 1.5
+    },
+    {
+     "c": 2,
+     "id": "M4",
+     "k": "button",
+     "p": "alpha",
+     "v": [
+      4,
+      2,
+      0
+     ],
+     "w": 1.5
+    },
+    {
+     "c": 0,
+     "id": "M5",
+     "k": "button",
+     "p": "alpha",
+     "v": [
+      1,
+      3
+     ],
+     "w": 1.5
+    }
+   ]
+  },
+  "sheet_dials": {
+   "amount": [
+    {
+     "c": 1,
+     "id": "M1",
+     "k": "button",
+     "p": "alpha",
+     "v": [
+      1,
+      3,
+      2
+     ],
+     "w": 1.5
+    },
+    {
+     "c": 0,
+     "id": "M3",
+     "k": "button",
+     "p": "alpha",
+     "v": [
+      0,
+      4,
+      2,
+      3
+     ],
+     "w": 3.0
+    },
+    {
+     "c": 0,
+     "id": "M6",
+     "k": "button",
+     "p": "alpha",
+     "v": [
+      1,
+      3
+     ],
+     "w": 1.5
+    }
+   ],
+   "color": [
+    {
+     "c": 1,
+     "id": "M0",
+     "k": "button",
+     "p": "alpha",
+     "v": [
+      4,
+      1
+     ],
+     "w": 1.5
+    },
+    {
+     "c": 1,
+     "id": "M1",
+     "k": "button",
+     "p": "alpha",
+     "v": [
+      3,
+      0,
+      2
+     ],
+     "w": 1.5
+    },
+    {
+     "c": 0,
+     "id": "M2",
+     "k": "button",
+     "p": "alpha",
+     "v": [
+      1,
+      4
+     ],
+     "w": 1.5
+    },
+    {
+     "c": 2,
+     "id": "M4",
+     "k": "button",
+     "p": "alpha",
+     "v": [
+      4,
+      2,
+      0
+     ],
+     "w": 1.5
+    },
+    {
+     "c": 0,
+     "id": "M5",
+     "k": "button",
+     "p": "alpha",
+     "v": [
+      1,
+      3
+     ],
+     "w": 1.5
+    }
+   ]
+  }
+ }
+]

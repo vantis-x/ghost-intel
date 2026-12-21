@@ -1,0 +1,52 @@
+Benchmark fork plan, seed 20261207
+
+f01 | button               | Files    | 3 options | badge   | first of kind | dot, word, none
+f02 | stat card            | Projects | 4 options | color   | first of kind | tint, outline, grey, solid
+f03 | button               | Projects | 2 options | badge   | REPEAT        | count, word
+f04 | nav item             | Files    | 4 options | weight  | first of kind | bold, regular, medium, heavy
+f05 | page title or header | Projects | 2 options | icon    | first of kind | in a circle, before
+f06 | nav item             | Today    | 3 options | color   | new           | outline, grey, solid
+f07 | empty state          | Projects | 4 options | corners | first of kind | very round, leaf, round, sharp
+f08 | table row            | Reports  | 3 options | icon    | first of kind | in a circle, after, none
+f09 | stat card            | Reports  | 2 options | corners | new           | round, sharp
+f10 | page title or header | Files    | 2 options | edge    | new           | hairline, none
+f11 | form field           | Files    | 4 options | icon    | first of kind | after, none, before, in a circle
+f12 | nav item             | Files    | 4 options | corners | new           | very round, sharp, round, leaf
+f13 | empty state          | Team     | 2 options | icon    | new           | after, before
+f14 | form field           | Today    | 2 options | icon    | REPEAT        | none, in a circle
+f15 | page title or header | Today    | 3 options | edge    | REPEAT        | none, thick, hairline
+f16 | message or toast     | Reports  | 3 options | corners | first of kind | sharp, round, very round
+f17 | nav item             | Files    | 4 options | words   | new           | excited, plain, friendly, formal
+f18 | nav item             | Team     | 4 options | corners | REPEAT        | sharp, round, very round, leaf
+f19 | empty state          | Projects | 3 options | badge   | new           | count, none, dot
+f20 | message or toast     | Files    | 4 options | words   | new           | formal, plain, excited, friendly
+f21 | form field           | Today    | 3 options | words   | new           | formal, excited, friendly
+f22 | message or toast     | Projects | 3 options | words   | REPEAT        | friendly, plain, formal
+f23 | page title or header | Files    | 2 options | weight  | new           | heavy, medium
+f24 | stat card            | Team     | 3 options | icon    | new           | after, none, before
+f25 | page title or header | Today    | 2 options | spacing | new           | very airy, snug
+f26 | empty state          | Reports  | 2 options | edge    | new           | thick, none
+f27 | nav item             | Today    | 4 options | words   | REPEAT        | formal, excited, friendly, plain
+f28 | table row            | Team     | 3 options | badge   | new           | count, none, word
+f29 | button               | Files    | 3 options | badge   | REPEAT        | none, word, count
+f30 | form field           | Reports  | 3 options | icon    | REPEAT        | none, in a circle, after
+f31 | page title or header | Files    | 2 options | color   | new           | tint, outline
+f32 | form field           | Team     | 4 options | icon    | REPEAT        | in a circle, after, none, before
+f33 | button               | Team     | 4 options | icon    | new           | none, before, in a circle, after
+f34 | form field           | Team     | 3 options | badge   | new           | dot, none, count
+f35 | table row            | Projects | 4 options | edge    | new           | dashed, none, hairline, thick
+f36 | message or toast     | Team     | 2 options | weight  | new           | heavy, regular
+f37 | stat card            | Today    | 3 options | badge   | new           | word, count, dot
+f38 | button               | Files    | 4 options | corners | new           | very round, round, leaf, sharp
+f39 | button               | Team     | 2 options | weight  | new           | bold, medium
+f40 | stat card            | Projects | 2 options | corners | REPEAT        | very round, sharp
+f41 | message or toast     | Today    | 2 options | words   | REPEAT        | formal, excited
+f42 | message or toast     | Today    | 3 options | words   | REPEAT        | plain, formal, excited
+f43 | stat card            | Team     | 4 options | corners | REPEAT        | round, very round, leaf, sharp
+f44 | table row            | Reports  | 3 options | edge    | REPEAT        | hairline, none, thick
+f45 | table row            | Team     | 2 options | depth   | new           | soft shadow, offset shadow
+f46 | table row            | Files    | 4 options | corners | new           | leaf, round, very round, sharp
+f47 | empty state          | Team     | 4 options | words   | new           | friendly, formal, plain, excited
+f48 | empty state          | Team     | 2 options | corners | REPEAT        | sharp, round
+
+repeats: 15 of 40 later appearances

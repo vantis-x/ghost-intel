@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.vantis.ghost-sleep</string>
+  <!-- __GHOST_HOME__ is the folder the Vantis repo is in. launchd does not expand "~", so a shell does it for the log. -->
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/sh</string>
+    <string>-c</string>
+    <string>mkdir -p "$HOME/.vantis/logs" &amp;&amp; exec "$0/bin/ghost-sleep" run &gt;&gt; "$HOME/.vantis/logs/sleep.log" 2&gt;&amp;1</string>
+    <string>__GHOST_HOME__</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key>
+    <integer>3</integer>
+    <key>Minute</key>
+    <integer>30</integer>
+  </dict>
+</dict>
+</plist>

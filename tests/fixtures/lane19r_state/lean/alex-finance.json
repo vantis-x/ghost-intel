@@ -1,0 +1,512 @@
+{
+ "lines": [
+  {
+   "id": "P1",
+   "text": "You go for dark charcoal pages over cream or light grey.",
+   "topic": "background",
+   "stance": "dark",
+   "where": "finance dashboards",
+   "held": 0.0,
+   "broke": 0.0,
+   "n_held": 0,
+   "n_broke": 0,
+   "born": 1,
+   "touched": 1,
+   "surprise": true,
+   "rewrites": 0,
+   "challenger": null,
+   "used": 1
+  },
+  {
+   "id": "P2",
+   "text": "You like bold monospaced headings and figures.",
+   "topic": "other",
+   "stance": "monospace headings",
+   "where": "finance dashboards",
+   "held": 0.0,
+   "broke": 0.0,
+   "n_held": 0,
+   "n_broke": 0,
+   "born": 1,
+   "touched": 1,
+   "surprise": true,
+   "rewrites": 0,
+   "challenger": null,
+   "used": 1
+  },
+  {
+   "id": "P3",
+   "text": "You want a pie chart side by side with category cards.",
+   "topic": "imagery",
+   "stance": "pie chart",
+   "where": "spending overview",
+   "held": 0.0,
+   "broke": 1.0,
+   "n_held": 0,
+   "n_broke": 1,
+   "born": 2,
+   "touched": 3,
+   "surprise": false,
+   "rewrites": 0,
+   "challenger": null,
+   "used": 2
+  },
+  {
+   "id": "P4",
+   "text": "You go for a separate card per category over shared panels.",
+   "topic": "layout",
+   "stance": "card grid",
+   "where": "category breakdowns",
+   "held": 0.0,
+   "broke": 0.0,
+   "n_held": 0,
+   "n_broke": 0,
+   "born": 2,
+   "touched": 2,
+   "surprise": false,
+   "rewrites": 0,
+   "challenger": null,
+   "used": 2
+  },
+  {
+   "id": "P5",
+   "text": "You like totals pulled into their own shaded box.",
+   "topic": "layout",
+   "stance": "split total box",
+   "where": "summary panels",
+   "held": 0.0,
+   "broke": 0.0,
+   "n_held": 0,
+   "n_broke": 0,
+   "born": 5,
+   "touched": 5,
+   "surprise": true,
+   "rewrites": 0,
+   "challenger": null,
+   "used": 5
+  },
+  {
+   "id": "P6",
+   "text": "You want card lines to start at the far left, not mid-card.",
+   "topic": "layout",
+   "stance": "left-aligned",
+   "where": "category card progress bars",
+   "held": 0.0,
+   "broke": 0.0,
+   "n_held": 0,
+   "n_broke": 0,
+   "born": 6,
+   "touched": 6,
+   "surprise": false,
+   "rewrites": 0,
+   "challenger": null,
+   "used": 6
+  },
+  {
+   "id": "P7",
+   "text": "You go for chatty full sentences to 'you' over clipped labels.",
+   "topic": "copy_length",
+   "stance": "warm full sentences",
+   "where": "headings and explanatory text",
+   "held": 0.0,
+   "broke": 0.0,
+   "n_held": 0,
+   "n_broke": 0,
+   "born": 10,
+   "touched": 10,
+   "surprise": true,
+   "rewrites": 0,
+   "challenger": null,
+   "used": 10
+  },
+  {
+   "id": "P8",
+   "text": "You want the plain-words page title shown, but small and discreet.",
+   "topic": "type_size",
+   "stance": "discreet page title",
+   "where": "page header and title",
+   "held": 0.0,
+   "broke": 0.0,
+   "n_held": 0,
+   "n_broke": 0,
+   "born": 11,
+   "touched": 11,
+   "surprise": true,
+   "rewrites": 0,
+   "challenger": null,
+   "used": 11
+  }
+ ],
+ "next": 9,
+ "pick_no": 12,
+ "learned": [],
+ "dials": {
+  "color": [
+   {
+    "v": [
+     3,
+     1,
+     3
+    ],
+    "c": 0,
+    "p": "alex-finance",
+    "id": "f20261213121000-327c26",
+    "w": 1.0
+   },
+   {
+    "v": [
+     1,
+     2,
+     2
+    ],
+    "c": 1,
+    "p": "alex-finance",
+    "id": "f20261213121029-9291df",
+    "w": 0.5
+   }
+  ],
+  "roundness": [
+   {
+    "v": [
+     1,
+     2,
+     3
+    ],
+    "c": 0,
+    "p": "alex-finance",
+    "id": "f20261213121000-327c26",
+    "w": 1.0
+   }
+  ],
+  "lightness": [
+   {
+    "v": [
+     0,
+     4,
+     4
+    ],
+    "c": 0,
+    "p": "alex-finance",
+    "id": "f20261213121000-327c26",
+    "w": 1.0
+   }
+  ],
+  "formality": [
+   {
+    "v": [
+     2,
+     3,
+     2
+    ],
+    "c": 0,
+    "p": "alex-finance",
+    "id": "f20261213121000-327c26",
+    "w": 1.0
+   },
+   {
+    "v": [
+     1,
+     3,
+     1
+    ],
+    "c": 2,
+    "p": "alex-finance",
+    "id": "f20261213121737-f16a65",
+    "w": 0.96,
+    "k": "headline"
+   }
+  ],
+  "warmth": [
+   {
+    "v": [
+     1,
+     2,
+     1
+    ],
+    "c": 0,
+    "p": "alex-finance",
+    "id": "f20261213121000-327c26",
+    "w": 1.0
+   },
+   {
+    "v": [
+     1,
+     1,
+     0
+    ],
+    "c": 1,
+    "p": "alex-finance",
+    "id": "f20261213121029-9291df",
+    "w": 0.5
+   },
+   {
+    "v": [
+     2,
+     0,
+     3
+    ],
+    "c": 2,
+    "p": "alex-finance",
+    "id": "f20261213121737-f16a65",
+    "w": 0.96,
+    "close": true,
+    "k": "headline"
+   }
+  ],
+  "amount": [
+   {
+    "v": [
+     4,
+     3,
+     3
+    ],
+    "c": 1,
+    "p": "alex-finance",
+    "id": "f20261213121029-9291df",
+    "w": 0.5
+   },
+   {
+    "v": [
+     4,
+     3,
+     2
+    ],
+    "c": 0,
+    "p": "alex-finance",
+    "id": "f20261213121303-a96cf2",
+    "w": 0.96
+   },
+   {
+    "v": [
+     3,
+     3,
+     4
+    ],
+    "c": 0,
+    "p": "alex-finance",
+    "id": "f20261213121457-6046aa",
+    "w": 0.5,
+    "k": "chart"
+   },
+   {
+    "v": [
+     2,
+     3
+    ],
+    "c": 0,
+    "p": "alex-finance",
+    "id": "f20261213121751-31fb64",
+    "w": 0.96,
+    "close": true
+   }
+  ],
+  "roominess": [
+   {
+    "v": [
+     1,
+     2,
+     2
+    ],
+    "c": 1,
+    "p": "alex-finance",
+    "id": "f20261213121029-9291df",
+    "w": 0.5
+   },
+   {
+    "v": [
+     1,
+     2,
+     2
+    ],
+    "c": 0,
+    "p": "alex-finance",
+    "id": "f20261213121303-a96cf2",
+    "w": 0.96,
+    "close": true
+   }
+  ],
+  "structure": [
+   {
+    "v": [
+     1,
+     4,
+     2
+    ],
+    "c": 1,
+    "p": "alex-finance",
+    "id": "f20261213121029-9291df",
+    "w": 0.5,
+    "close": true
+   },
+   {
+    "v": [
+     4,
+     4,
+     3
+    ],
+    "c": 0,
+    "p": "alex-finance",
+    "id": "f20261213121303-a96cf2",
+    "w": 0.6
+   }
+  ],
+  "decoration": [
+   {
+    "v": [
+     0,
+     3,
+     1
+    ],
+    "c": 1,
+    "p": "alex-finance",
+    "id": "f20261213121029-9291df",
+    "w": 0.5
+   },
+   {
+    "v": [
+     3,
+     2,
+     3
+    ],
+    "c": 0,
+    "p": "alex-finance",
+    "id": "f20261213121303-a96cf2",
+    "w": 0.96
+   }
+  ],
+  "emphasis": [
+   {
+    "v": [
+     1,
+     1,
+     2
+    ],
+    "c": 1,
+    "p": "alex-finance",
+    "id": "f20261213121029-9291df",
+    "w": 0.5
+   }
+  ],
+  "word_push": [
+   {
+    "v": [
+     1,
+     1,
+     0
+    ],
+    "c": 1,
+    "p": "alex-finance",
+    "id": "f20261213121029-9291df",
+    "w": 0.5
+   },
+   {
+    "v": [
+     2,
+     0,
+     2
+    ],
+    "c": 2,
+    "p": "alex-finance",
+    "id": "f20261213121737-f16a65",
+    "w": 0.96,
+    "k": "headline"
+   }
+  ],
+  "length": [
+   {
+    "v": [
+     1,
+     2,
+     0
+    ],
+    "c": 1,
+    "p": "alex-finance",
+    "id": "f20261213121029-9291df",
+    "w": 0.5
+   },
+   {
+    "v": [
+     1,
+     1,
+     2
+    ],
+    "c": 0,
+    "p": "alex-finance",
+    "id": "f20261213121457-6046aa",
+    "w": 0.5,
+    "k": "chart"
+   },
+   {
+    "v": [
+     2,
+     1,
+     3
+    ],
+    "c": 2,
+    "p": "alex-finance",
+    "id": "f20261213121737-f16a65",
+    "w": 0.96,
+    "k": "headline"
+   }
+  ],
+  "verdict_loopback": [
+   {
+    "v": [
+     0,
+     4
+    ],
+    "c": 0,
+    "p": "alex-finance",
+    "id": "f20261213121126-3ed724",
+    "w": 0.5,
+    "k": "card:loopback"
+   },
+   {
+    "v": [
+     0,
+     4
+    ],
+    "c": 1,
+    "p": "alex-finance",
+    "id": "f20261213121239-fbab21",
+    "w": 2.4,
+    "k": "card:loopback"
+   },
+   {
+    "v": [
+     0,
+     4
+    ],
+    "c": 1,
+    "p": "alex-finance",
+    "id": "f20261213121552-8020b2",
+    "w": 0.5,
+    "k": "card:loopback"
+   },
+   {
+    "v": [
+     0,
+     4
+    ],
+    "c": 1,
+    "p": "alex-finance",
+    "id": "f20261213121834-c455cc",
+    "w": 1.5,
+    "k": "card:loopback"
+   }
+  ],
+  "verdict_satisfied": [
+   {
+    "v": [
+     0,
+     4
+    ],
+    "c": 1,
+    "p": "alex-finance",
+    "id": "f20261213122201-85b860",
+    "w": 0.85,
+    "k": "card:satisfied"
+   }
+  ]
+ }
+}

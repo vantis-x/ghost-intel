@@ -1,0 +1,3 @@
+# Python packages Vantis Ghost Intel needs: none.
+# ghost/ (and the bench/ files it imports) use only Python's standard library.
+# tests/test_install.py fails if that stops being true. Add a package here when it does.

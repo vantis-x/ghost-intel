@@ -1,0 +1,13 @@
+{
+  "name": "ghost-intel",
+  "version": "0.1.0",
+  "description": "When your coding agent hits a choice that comes down to your intent (layout, wording, color, spacing), it shows you real options instead of guessing, and remembers what you picked. macOS 13+, Apple silicon.",
+  "author": {
+    "name": "allstarszn",
+    "url": "https://github.com/allstarszn"
+  },
+  "repository": "https://github.com/vantis-x/ghost-intel",
+  "license": "MIT",
+  "icon": ".claude-plugin/icon.png",
+  "keywords": ["intent", "design", "ui", "memory", "picker"]
+}

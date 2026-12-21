@@ -1,0 +1,32 @@
+#!/bin/sh
+# ghost-proof: does the memory predict the author? Replays his real builds in order (builders only, not on the plugin PATH; makes model calls, cached).
+#   bash scripts/ghost-proof run [--fresh] [--baseline] | gate | bar --from RUN.json | noise RUN.json RUN.json RUN.json
+# Prints a table and saves JSON, a .md and a chart under proof/runs/. A failure to start prints {"action": "error", "error": "..."} and exits 1.
+# GHOST_PYTHON swaps the Python (tests do); else the repo's own .venv; else python3.
+SELF="$0"
+while [ -L "$SELF" ]; do                       # follow symlinks so the repo is found even when this file is linked onto the PATH
+  LINK="$(readlink "$SELF")"
+  case "$LINK" in /*) SELF="$LINK" ;; *) SELF="$(dirname "$SELF")/$LINK" ;; esac
+done
+REPO="$(cd "$(dirname "$SELF")/.." && pwd -P)"
+PY="${GHOST_PYTHON:-$REPO/.venv/bin/python}"
+if [ ! -x "$PY" ] && [ -z "${GHOST_PYTHON:-}" ]; then
+  PY="$(command -v python3)"
+fi
+if [ -z "$PY" ] || [ ! -x "$PY" ]; then
+  printf '{"action": "error", "error": "ghost-proof could not start: no Python found"}\n'
+  exit 1
+fi
+# python -c puts the caller's folder first on the import path; drop it BEFORE any other import so nothing there can take over.
+PYTHONPATH="$REPO${PYTHONPATH:+:$PYTHONPATH}" exec "$PY" -c '
+import sys
+if sys.path and sys.path[0] == "":
+    del sys.path[0]
+import json
+try:
+    from ghost import proof
+except BaseException as e:
+    print(json.dumps({"action": "error", "error": "ghost-proof could not start: %s: %s" % (type(e).__name__, e)}))
+    sys.exit(1)
+sys.exit(proof.main(sys.argv[1:]))
+' "$@"

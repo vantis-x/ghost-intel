@@ -1,0 +1,16 @@
+{
+  "name": "ghost-intel",
+  "description": "Ghost Intel for Claude Code: real options at a choice about your intent, and a memory of what you picked.",
+  "owner": {
+    "name": "allstarszn",
+    "url": "https://github.com/allstarszn"
+  },
+  "plugins": [
+    {
+      "name": "ghost-intel",
+      "source": "./",
+      "description": "Shows you real options at a choice about your intent instead of guessing, and remembers what you picked.",
+      "version": "0.1.0"
+    }
+  ]
+}

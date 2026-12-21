@@ -1,0 +1,16 @@
+# Project metadata. Nothing is packaged or installed from here: the plugin runs ghost/ in place through bin/.
+# Ghost Intel uses only the Python standard library; tests/test_install.py fails if a third-party import appears
+# while `dependencies` is empty.
+[project]
+name = "ghost-intel"
+version = "0.1.0"
+description = "When your coding agent hits a choice that comes down to your intent, it shows you real options instead of guessing, and remembers what you picked."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.9"
+dependencies = []
+
+[project.urls]
+Repository = "https://github.com/vantis-x/ghost-intel"
+
+# Tool settings (ruff and others) are added here when the lint lane sets them up.

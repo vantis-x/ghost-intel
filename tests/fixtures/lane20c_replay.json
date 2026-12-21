@@ -1,0 +1,211 @@
+{
+ "why": "Ghost Intel test A, 2026-12-13: the sheet lines from the two dashboard builds (before) and the 12 lines the landing-page build wrote (landing), in order. Copied from the real state for lane 20c.",
+ "before": [
+  {
+   "text": "You like casual, AI-written greetings that call you by name.",
+   "topic": "other",
+   "stance": "warm and personal",
+   "area": "other",
+   "where": "dashboard greeting",
+   "held": 0.0,
+   "broke": 0.0,
+   "n_held": 0,
+   "n_broke": 0,
+   "id": "S1"
+  },
+  {
+   "text": "You like a touch of color and life in status lines.",
+   "topic": "color",
+   "stance": "lively accents",
+   "area": "look",
+   "where": "status line",
+   "held": 0.0,
+   "broke": 0.0,
+   "n_held": 0,
+   "n_broke": 0,
+   "id": "S2"
+  },
+  {
+   "text": "You pick thin, airy line charts over chunky bars.",
+   "topic": "other",
+   "stance": "thin lines",
+   "area": "other",
+   "where": "trend charts",
+   "held": 0.0,
+   "broke": 0.0,
+   "n_held": 0,
+   "n_broke": 0,
+   "id": "S3"
+  },
+  {
+   "text": "You go for dark charcoal app screens over cream or grey.",
+   "topic": "background",
+   "stance": "dark",
+   "area": "look",
+   "where": "app screens, not landing pages",
+   "held": 0.0,
+   "broke": 0.425,
+   "n_held": 0,
+   "n_broke": 1,
+   "id": "S4"
+  },
+  {
+   "text": "You like bold monospaced headings and figures.",
+   "topic": "other",
+   "stance": "monospace headings",
+   "area": "other",
+   "where": "dashboards",
+   "held": 0.0,
+   "broke": 0.425,
+   "n_held": 0,
+   "n_broke": 1,
+   "id": "S5"
+  },
+  {
+   "text": "You go for chatty full sentences to 'you' over clipped labels.",
+   "topic": "copy_length",
+   "stance": "warm full sentences",
+   "area": "words",
+   "where": "headings and explanatory text",
+   "held": 0.0,
+   "broke": 0.0,
+   "n_held": 0,
+   "n_broke": 0,
+   "id": "S6"
+  },
+  {
+   "text": "You want the plain-words page title shown, but small and discreet.",
+   "topic": "type_size",
+   "stance": "discreet page title",
+   "area": "look",
+   "where": "page header and title",
+   "held": 0.0,
+   "broke": 0.0,
+   "n_held": 0,
+   "n_broke": 0,
+   "id": "S7"
+  },
+  {
+   "text": "No little profile pictures on people cards.",
+   "topic": "imagery",
+   "stance": "no avatars",
+   "area": "look",
+   "where": "people cards",
+   "held": 0.0,
+   "broke": 0.0,
+   "n_held": 0,
+   "n_broke": 0,
+   "id": "S8"
+  },
+  {
+   "text": "Cards all match in size; text never wraps to stretch one.",
+   "topic": "layout",
+   "stance": "uniform cards",
+   "area": "layout",
+   "where": "people cards",
+   "held": 0.0,
+   "broke": 0.0,
+   "n_held": 0,
+   "n_broke": 0,
+   "id": "S9"
+  },
+  {
+   "text": "You want card lines to start at the far left, not mid-card.",
+   "topic": "layout",
+   "stance": "left-aligned",
+   "area": "layout",
+   "where": "card progress bars",
+   "held": 0.0,
+   "broke": 0.0,
+   "n_held": 0,
+   "n_broke": 0,
+   "id": "S10"
+  }
+ ],
+ "landing": [
+  {
+   "text": "You go for crisp white page bases over cream or charcoal.",
+   "topic": "background",
+   "stance": "white",
+   "area": "look",
+   "where": "page base behind content"
+  },
+  {
+   "text": "You like huge, extra-bold, tight sans headlines that clearly dominate.",
+   "topic": "type_weight",
+   "stance": "huge heavy sans",
+   "area": "look",
+   "where": "landing page headlines"
+  },
+  {
+   "text": "You want headline, subtext and buttons centered and stacked up top.",
+   "topic": "layout",
+   "stance": "centered stack",
+   "area": "layout",
+   "where": "hero sections"
+  },
+  {
+   "text": "You want a clean, uncluttered look.",
+   "topic": "density",
+   "stance": "clean",
+   "area": "look",
+   "where": "landing pages"
+  },
+  {
+   "text": "You like polished, contrasting slogan headlines over casual ones.",
+   "topic": "other",
+   "stance": "polished slogan",
+   "area": "words",
+   "where": "headlines"
+  },
+  {
+   "text": "You want hero headlines and subheads wide, on one line, no leftovers.",
+   "topic": "layout",
+   "stance": "wide one-line headline",
+   "area": "layout",
+   "where": "hero headlines and subheads"
+  },
+  {
+   "text": "You like a row of big figures backing up the pitch.",
+   "topic": "layout",
+   "stance": "stat row",
+   "area": "layout",
+   "where": "landing page heroes"
+  },
+  {
+   "text": "You leave product mockup cards out of heroes.",
+   "topic": "imagery",
+   "stance": "no hero mockup",
+   "area": "layout",
+   "where": "hero sections"
+  },
+  {
+   "text": "You like soft multicolor blurred glows over faint single-hue washes.",
+   "topic": "background",
+   "stance": "multicolor glow",
+   "area": "look",
+   "where": "hero backgrounds"
+  },
+  {
+   "text": "You like short, clipped hero subheads over full explanatory sentences.",
+   "topic": "copy_length",
+   "stance": "short copy",
+   "area": "words",
+   "where": "hero subheads"
+  },
+  {
+   "text": "You want a pill above the headline, not plain eyebrow text.",
+   "topic": "other",
+   "stance": "pill eyebrow",
+   "area": "look",
+   "where": "hero headlines"
+  },
+  {
+   "text": "You carry the hero's colors and background evenly across the whole site.",
+   "topic": "background",
+   "stance": "same brand backdrop",
+   "area": "look",
+   "where": "page backgrounds across a site"
+  }
+ ]
+}

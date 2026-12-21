@@ -1,0 +1,491 @@
+{
+ "lines": [
+  {
+   "id": "P2",
+   "text": "You like casual, AI-written greetings that call you by name.",
+   "topic": "other",
+   "stance": "warm and personal",
+   "where": "dashboard greeting",
+   "held": 1.0,
+   "broke": 0.0,
+   "n_held": 1,
+   "n_broke": 0,
+   "born": 2,
+   "touched": 4,
+   "surprise": true,
+   "rewrites": 0,
+   "challenger": null,
+   "used": 2
+  },
+  {
+   "id": "P3",
+   "text": "You want friendly sentences telling today's money, orders and shop health.",
+   "topic": "other",
+   "stance": "live summary",
+   "where": "dashboard headline message",
+   "held": 1.51,
+   "broke": 0.0,
+   "n_held": 2,
+   "n_broke": 0,
+   "born": 2,
+   "touched": 4,
+   "surprise": true,
+   "rewrites": 0,
+   "challenger": null,
+   "used": 2
+  },
+  {
+   "id": "P4",
+   "text": "You like a touch of color and life in status lines.",
+   "topic": "color",
+   "stance": "lively accents",
+   "where": "shop status line",
+   "held": 0.85,
+   "broke": 0.0,
+   "n_held": 1,
+   "n_broke": 0,
+   "born": 3,
+   "touched": 7,
+   "surprise": true,
+   "rewrites": 0,
+   "challenger": null,
+   "used": 3
+  },
+  {
+   "id": "P5",
+   "text": "You pick thin, airy line charts over chunky bars.",
+   "topic": "other",
+   "stance": "thin lines",
+   "where": "money trend charts",
+   "held": 0.85,
+   "broke": 0.0,
+   "n_held": 1,
+   "n_broke": 0,
+   "born": 6,
+   "touched": 7,
+   "surprise": false,
+   "rewrites": 0,
+   "challenger": null,
+   "used": 6
+  },
+  {
+   "id": "P9",
+   "text": "You want the regulars list to look richer, not cheap.",
+   "topic": "other",
+   "stance": "rich people lists",
+   "where": "regulars and customer lists",
+   "held": 0.51,
+   "broke": 0.0,
+   "n_held": 1,
+   "n_broke": 0,
+   "born": 10,
+   "touched": 11,
+   "surprise": false,
+   "rewrites": 0,
+   "challenger": null,
+   "used": 10
+  },
+  {
+   "id": "P11",
+   "text": "No little profile pictures on people cards.",
+   "topic": "imagery",
+   "stance": "no avatars",
+   "where": "people cards",
+   "held": 0.0,
+   "broke": 0.0,
+   "n_held": 0,
+   "n_broke": 0,
+   "born": 11,
+   "touched": 11,
+   "surprise": true,
+   "rewrites": 0,
+   "challenger": null,
+   "used": 11
+  },
+  {
+   "id": "P12",
+   "text": "You like regulars shown as profile cards.",
+   "topic": "layout",
+   "stance": "profile cards",
+   "where": "regulars list",
+   "held": 0.0,
+   "broke": 0.0,
+   "n_held": 0,
+   "n_broke": 0,
+   "born": 11,
+   "touched": 11,
+   "surprise": true,
+   "rewrites": 0,
+   "challenger": null,
+   "used": 11
+  },
+  {
+   "id": "P13",
+   "text": "Cards all match in size; text never wraps to stretch one.",
+   "topic": "layout",
+   "stance": "uniform cards",
+   "where": "people cards",
+   "held": 0.0,
+   "broke": 0.0,
+   "n_held": 0,
+   "n_broke": 0,
+   "born": 12,
+   "touched": 12,
+   "surprise": true,
+   "rewrites": 0,
+   "challenger": null,
+   "used": 12
+  }
+ ],
+ "next": 14,
+ "pick_no": 17,
+ "learned": [],
+ "dials": {
+  "color": [
+   {
+    "v": [
+     1,
+     2,
+     1
+    ],
+    "c": 2,
+    "p": "shop-tracker",
+    "id": "f20261213142803-257c9a",
+    "w": 1.44,
+    "k": "page"
+   },
+   {
+    "v": [
+     3,
+     2,
+     3
+    ],
+    "c": 1,
+    "p": "shop-tracker",
+    "id": "f20261213143107-b2a29a",
+    "w": 0.96
+   }
+  ],
+  "lightness": [
+   {
+    "v": [
+     4,
+     3,
+     0
+    ],
+    "c": 2,
+    "p": "shop-tracker",
+    "id": "f20261213142803-257c9a",
+    "w": 1.44,
+    "close": true,
+    "k": "page"
+   }
+  ],
+  "warmth": [
+   {
+    "v": [
+     1,
+     2,
+     1
+    ],
+    "c": 2,
+    "p": "shop-tracker",
+    "id": "f20261213142803-257c9a",
+    "w": 1.44,
+    "k": "page"
+   },
+   {
+    "v": [
+     4,
+     2,
+     0
+    ],
+    "c": 0,
+    "p": "shop-tracker",
+    "id": "f20261213142816-b02f39",
+    "w": 0.816,
+    "close": true,
+    "k": "headline"
+   }
+  ],
+  "word_push": [
+   {
+    "v": [
+     2,
+     2,
+     0
+    ],
+    "c": 0,
+    "p": "shop-tracker",
+    "id": "f20261213142816-b02f39",
+    "w": 0.51,
+    "k": "headline"
+   }
+  ],
+  "length": [
+   {
+    "v": [
+     1,
+     1,
+     0
+    ],
+    "c": 0,
+    "p": "shop-tracker",
+    "id": "f20261213142816-b02f39",
+    "w": 0.51,
+    "k": "headline"
+   },
+   {
+    "v": [
+     1,
+     1,
+     0
+    ],
+    "c": 1,
+    "p": "shop-tracker",
+    "id": "f20261213143107-b2a29a",
+    "w": 0.6
+   }
+  ],
+  "formality": [
+   {
+    "v": [
+     0,
+     1,
+     3
+    ],
+    "c": 0,
+    "p": "shop-tracker",
+    "id": "f20261213142816-b02f39",
+    "w": 0.816,
+    "k": "headline"
+   },
+   {
+    "v": [
+     2,
+     1,
+     2
+    ],
+    "c": 1,
+    "p": "shop-tracker",
+    "id": "f20261213143107-b2a29a",
+    "w": 0.96
+   }
+  ],
+  "verdict_loopback": [
+   {
+    "v": [
+     0,
+     4
+    ],
+    "c": 0,
+    "p": "shop-tracker",
+    "id": "f20261213142919-a045e5",
+    "w": 0.5,
+    "close": true,
+    "k": "card:loopback"
+   },
+   {
+    "v": [
+     0,
+     4
+    ],
+    "c": 0,
+    "p": "shop-tracker",
+    "id": "f20261213143018-f0fe2b",
+    "w": 0.5,
+    "k": "card:loopback"
+   },
+   {
+    "v": [
+     0,
+     4
+    ],
+    "c": 1,
+    "p": "shop-tracker",
+    "id": "f20261213143055-dc562f",
+    "w": 1.5,
+    "k": "card:loopback"
+   },
+   {
+    "v": [
+     0,
+     4
+    ],
+    "c": 1,
+    "p": "shop-tracker",
+    "id": "f20261213143228-4340f8",
+    "w": 1.6,
+    "k": "card:loopback"
+   },
+   {
+    "v": [
+     0,
+     4
+    ],
+    "c": 0,
+    "p": "shop-tracker",
+    "id": "f20261213143415-a38a50",
+    "w": 0.5,
+    "k": "card:loopback"
+   },
+   {
+    "v": [
+     0,
+     4
+    ],
+    "c": 0,
+    "p": "shop-tracker",
+    "id": "f20261213143522-be8756",
+    "w": 0.5,
+    "k": "card:loopback"
+   },
+   {
+    "v": [
+     0,
+     4
+    ],
+    "c": 1,
+    "p": "shop-tracker",
+    "id": "f20261213143559-63dc4e",
+    "w": 1.36,
+    "k": "card:loopback"
+   },
+   {
+    "v": [
+     0,
+     4
+    ],
+    "c": 1,
+    "p": "shop-tracker",
+    "id": "f20261213143649-3c93d9",
+    "w": 1.5,
+    "k": "card:loopback"
+   },
+   {
+    "v": [
+     0,
+     4
+    ],
+    "c": 1,
+    "p": "shop-tracker",
+    "id": "f20261213144033-4e4064",
+    "w": 1.275,
+    "k": "card:loopback"
+   }
+  ],
+  "amount": [
+   {
+    "v": [
+     2,
+     2,
+     1
+    ],
+    "c": 1,
+    "p": "shop-tracker",
+    "id": "f20261213143107-b2a29a",
+    "w": 0.6
+   }
+  ],
+  "roominess": [
+   {
+    "v": [
+     2,
+     4,
+     3
+    ],
+    "c": 1,
+    "p": "shop-tracker",
+    "id": "f20261213143107-b2a29a",
+    "w": 0.96,
+    "close": true
+   }
+  ],
+  "structure": [
+   {
+    "v": [
+     1,
+     0,
+     2
+    ],
+    "c": 1,
+    "p": "shop-tracker",
+    "id": "f20261213143107-b2a29a",
+    "w": 0.96
+   },
+   {
+    "v": [
+     3,
+     2,
+     4
+    ],
+    "c": 0,
+    "p": "shop-tracker",
+    "id": "f20261213143122-8a9266",
+    "w": 0.816,
+    "close": true
+   }
+  ],
+  "decoration": [
+   {
+    "v": [
+     0,
+     1,
+     0
+    ],
+    "c": 1,
+    "p": "shop-tracker",
+    "id": "f20261213143107-b2a29a",
+    "w": 0.96
+   }
+  ],
+  "emphasis": [
+   {
+    "v": [
+     2,
+     1,
+     3
+    ],
+    "c": 1,
+    "p": "shop-tracker",
+    "id": "f20261213143107-b2a29a",
+    "w": 0.96
+   },
+   {
+    "v": [
+     2,
+     3,
+     2
+    ],
+    "c": 0,
+    "p": "shop-tracker",
+    "id": "f20261213143122-8a9266",
+    "w": 0.816
+   }
+  ],
+  "verdict_satisfied": [
+   {
+    "v": [
+     0,
+     4
+    ],
+    "c": 0,
+    "p": "shop-tracker",
+    "id": "f20261213143702-b12697",
+    "w": 0.51,
+    "k": "card:satisfied"
+   },
+   {
+    "v": [
+     0,
+     4
+    ],
+    "c": 1,
+    "p": "shop-tracker",
+    "id": "f20261213144040-4cc45a",
+    "w": 0.85,
+    "k": "card:satisfied"
+   }
+  ]
+ }
+}

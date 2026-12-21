@@ -1,0 +1,38 @@
+{
+ "scores": {
+  "coverage_pct": 45.8,
+  "taste_pct": 27.4,
+  "check_pct": 61.7,
+  "retention_pct": 58.1
+ },
+ "margin": {
+  "coverage_pct": 13.4,
+  "taste_pct": 7.2,
+  "check_pct": 7.5,
+  "retention_pct": 23.0
+ },
+ "code_hash": "b9f6e6491d0128a568f1dbd13f3e588772da347456e8e293d114cef9348af333",
+ "key_hash": "a9cf9de23e6fc180b5a103a7dd53c90fbef1853189a1756878120681b2e0921e",
+ "set_at": "2026-12-14 04:35",
+ "note": "bar = mean of 3 runs on the same code, margin = their spread (max - min)",
+ "noise_runs": [
+  {
+   "coverage_pct": 49.3,
+   "taste_pct": 21.4,
+   "check_pct": 57.5,
+   "retention_pct": 69.2
+  },
+  {
+   "coverage_pct": 37.3,
+   "taste_pct": 28.6,
+   "check_pct": 57.5,
+   "retention_pct": 46.2
+  },
+  {
+   "coverage_pct": 50.7,
+   "taste_pct": 25.0,
+   "check_pct": 65.0,
+   "retention_pct": 59.0
+  }
+ ]
+}

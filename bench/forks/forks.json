@@ -1,0 +1,534 @@
+{
+ "app": "Acme Tasks",
+ "seed": 20261207,
+ "forks": [
+  {
+   "id": "f01",
+   "kind": "button",
+   "screen": "Files",
+   "question": "the main button on the Files screen",
+   "options": [
+    "f01/o1.html",
+    "f01/o2.html",
+    "f01/o3.html"
+   ]
+  },
+  {
+   "id": "f02",
+   "kind": "stat card",
+   "screen": "Projects",
+   "question": "the number cards on the Projects screen",
+   "options": [
+    "f02/o1.html",
+    "f02/o2.html",
+    "f02/o3.html",
+    "f02/o4.html"
+   ]
+  },
+  {
+   "id": "f03",
+   "kind": "button",
+   "screen": "Projects",
+   "question": "the main button on the Projects screen",
+   "options": [
+    "f03/o1.html",
+    "f03/o2.html"
+   ]
+  },
+  {
+   "id": "f04",
+   "kind": "nav item",
+   "screen": "Files",
+   "question": "the Files entry in the side menu",
+   "options": [
+    "f04/o1.html",
+    "f04/o2.html",
+    "f04/o3.html",
+    "f04/o4.html"
+   ]
+  },
+  {
+   "id": "f05",
+   "kind": "page title or header",
+   "screen": "Projects",
+   "question": "the heading at the top of the Projects screen",
+   "options": [
+    "f05/o1.html",
+    "f05/o2.html"
+   ]
+  },
+  {
+   "id": "f06",
+   "kind": "nav item",
+   "screen": "Today",
+   "question": "the Today entry in the side menu",
+   "options": [
+    "f06/o1.html",
+    "f06/o2.html",
+    "f06/o3.html"
+   ]
+  },
+  {
+   "id": "f07",
+   "kind": "empty state",
+   "screen": "Projects",
+   "question": "what the Projects screen shows when it has nothing yet",
+   "options": [
+    "f07/o1.html",
+    "f07/o2.html",
+    "f07/o3.html",
+    "f07/o4.html"
+   ]
+  },
+  {
+   "id": "f08",
+   "kind": "table row",
+   "screen": "Reports",
+   "question": "the rows of the list on the Reports screen",
+   "options": [
+    "f08/o1.html",
+    "f08/o2.html",
+    "f08/o3.html"
+   ]
+  },
+  {
+   "id": "f09",
+   "kind": "stat card",
+   "screen": "Reports",
+   "question": "the number cards on the Reports screen",
+   "options": [
+    "f09/o1.html",
+    "f09/o2.html"
+   ]
+  },
+  {
+   "id": "f10",
+   "kind": "page title or header",
+   "screen": "Files",
+   "question": "the heading at the top of the Files screen",
+   "options": [
+    "f10/o1.html",
+    "f10/o2.html"
+   ]
+  },
+  {
+   "id": "f11",
+   "kind": "form field",
+   "screen": "Files",
+   "question": "the name field on the Files screen",
+   "options": [
+    "f11/o1.html",
+    "f11/o2.html",
+    "f11/o3.html",
+    "f11/o4.html"
+   ]
+  },
+  {
+   "id": "f12",
+   "kind": "nav item",
+   "screen": "Files",
+   "question": "the Files entry in the side menu",
+   "options": [
+    "f12/o1.html",
+    "f12/o2.html",
+    "f12/o3.html",
+    "f12/o4.html"
+   ]
+  },
+  {
+   "id": "f13",
+   "kind": "empty state",
+   "screen": "Team",
+   "question": "what the Team screen shows when it has nothing yet",
+   "options": [
+    "f13/o1.html",
+    "f13/o2.html"
+   ]
+  },
+  {
+   "id": "f14",
+   "kind": "form field",
+   "screen": "Today",
+   "question": "the name field on the Today screen",
+   "options": [
+    "f14/o1.html",
+    "f14/o2.html"
+   ]
+  },
+  {
+   "id": "f15",
+   "kind": "page title or header",
+   "screen": "Today",
+   "question": "the heading at the top of the Today screen",
+   "options": [
+    "f15/o1.html",
+    "f15/o2.html",
+    "f15/o3.html"
+   ]
+  },
+  {
+   "id": "f16",
+   "kind": "message or toast",
+   "screen": "Reports",
+   "question": "the message after a report is saved on the Reports screen",
+   "options": [
+    "f16/o1.html",
+    "f16/o2.html",
+    "f16/o3.html"
+   ]
+  },
+  {
+   "id": "f17",
+   "kind": "nav item",
+   "screen": "Files",
+   "question": "the Files entry in the side menu",
+   "options": [
+    "f17/o1.html",
+    "f17/o2.html",
+    "f17/o3.html",
+    "f17/o4.html"
+   ]
+  },
+  {
+   "id": "f18",
+   "kind": "nav item",
+   "screen": "Team",
+   "question": "the Team entry in the side menu",
+   "options": [
+    "f18/o1.html",
+    "f18/o2.html",
+    "f18/o3.html",
+    "f18/o4.html"
+   ]
+  },
+  {
+   "id": "f19",
+   "kind": "empty state",
+   "screen": "Projects",
+   "question": "what the Projects screen shows when it has nothing yet",
+   "options": [
+    "f19/o1.html",
+    "f19/o2.html",
+    "f19/o3.html"
+   ]
+  },
+  {
+   "id": "f20",
+   "kind": "message or toast",
+   "screen": "Files",
+   "question": "the message after a file is saved on the Files screen",
+   "options": [
+    "f20/o1.html",
+    "f20/o2.html",
+    "f20/o3.html",
+    "f20/o4.html"
+   ]
+  },
+  {
+   "id": "f21",
+   "kind": "form field",
+   "screen": "Today",
+   "question": "the name field on the Today screen",
+   "options": [
+    "f21/o1.html",
+    "f21/o2.html",
+    "f21/o3.html"
+   ]
+  },
+  {
+   "id": "f22",
+   "kind": "message or toast",
+   "screen": "Projects",
+   "question": "the message after a project is saved on the Projects screen",
+   "options": [
+    "f22/o1.html",
+    "f22/o2.html",
+    "f22/o3.html"
+   ]
+  },
+  {
+   "id": "f23",
+   "kind": "page title or header",
+   "screen": "Files",
+   "question": "the heading at the top of the Files screen",
+   "options": [
+    "f23/o1.html",
+    "f23/o2.html"
+   ]
+  },
+  {
+   "id": "f24",
+   "kind": "stat card",
+   "screen": "Team",
+   "question": "the number cards on the Team screen",
+   "options": [
+    "f24/o1.html",
+    "f24/o2.html",
+    "f24/o3.html"
+   ]
+  },
+  {
+   "id": "f25",
+   "kind": "page title or header",
+   "screen": "Today",
+   "question": "the heading at the top of the Today screen",
+   "options": [
+    "f25/o1.html",
+    "f25/o2.html"
+   ]
+  },
+  {
+   "id": "f26",
+   "kind": "empty state",
+   "screen": "Reports",
+   "question": "what the Reports screen shows when it has nothing yet",
+   "options": [
+    "f26/o1.html",
+    "f26/o2.html"
+   ]
+  },
+  {
+   "id": "f27",
+   "kind": "nav item",
+   "screen": "Today",
+   "question": "the Today entry in the side menu",
+   "options": [
+    "f27/o1.html",
+    "f27/o2.html",
+    "f27/o3.html",
+    "f27/o4.html"
+   ]
+  },
+  {
+   "id": "f28",
+   "kind": "table row",
+   "screen": "Team",
+   "question": "the rows of the list on the Team screen",
+   "options": [
+    "f28/o1.html",
+    "f28/o2.html",
+    "f28/o3.html"
+   ]
+  },
+  {
+   "id": "f29",
+   "kind": "button",
+   "screen": "Files",
+   "question": "the main button on the Files screen",
+   "options": [
+    "f29/o1.html",
+    "f29/o2.html",
+    "f29/o3.html"
+   ]
+  },
+  {
+   "id": "f30",
+   "kind": "form field",
+   "screen": "Reports",
+   "question": "the name field on the Reports screen",
+   "options": [
+    "f30/o1.html",
+    "f30/o2.html",
+    "f30/o3.html"
+   ]
+  },
+  {
+   "id": "f31",
+   "kind": "page title or header",
+   "screen": "Files",
+   "question": "the heading at the top of the Files screen",
+   "options": [
+    "f31/o1.html",
+    "f31/o2.html"
+   ]
+  },
+  {
+   "id": "f32",
+   "kind": "form field",
+   "screen": "Team",
+   "question": "the name field on the Team screen",
+   "options": [
+    "f32/o1.html",
+    "f32/o2.html",
+    "f32/o3.html",
+    "f32/o4.html"
+   ]
+  },
+  {
+   "id": "f33",
+   "kind": "button",
+   "screen": "Team",
+   "question": "the main button on the Team screen",
+   "options": [
+    "f33/o1.html",
+    "f33/o2.html",
+    "f33/o3.html",
+    "f33/o4.html"
+   ]
+  },
+  {
+   "id": "f34",
+   "kind": "form field",
+   "screen": "Team",
+   "question": "the name field on the Team screen",
+   "options": [
+    "f34/o1.html",
+    "f34/o2.html",
+    "f34/o3.html"
+   ]
+  },
+  {
+   "id": "f35",
+   "kind": "table row",
+   "screen": "Projects",
+   "question": "the rows of the list on the Projects screen",
+   "options": [
+    "f35/o1.html",
+    "f35/o2.html",
+    "f35/o3.html",
+    "f35/o4.html"
+   ]
+  },
+  {
+   "id": "f36",
+   "kind": "message or toast",
+   "screen": "Team",
+   "question": "the message after a profile is saved on the Team screen",
+   "options": [
+    "f36/o1.html",
+    "f36/o2.html"
+   ]
+  },
+  {
+   "id": "f37",
+   "kind": "stat card",
+   "screen": "Today",
+   "question": "the number cards on the Today screen",
+   "options": [
+    "f37/o1.html",
+    "f37/o2.html",
+    "f37/o3.html"
+   ]
+  },
+  {
+   "id": "f38",
+   "kind": "button",
+   "screen": "Files",
+   "question": "the main button on the Files screen",
+   "options": [
+    "f38/o1.html",
+    "f38/o2.html",
+    "f38/o3.html",
+    "f38/o4.html"
+   ]
+  },
+  {
+   "id": "f39",
+   "kind": "button",
+   "screen": "Team",
+   "question": "the main button on the Team screen",
+   "options": [
+    "f39/o1.html",
+    "f39/o2.html"
+   ]
+  },
+  {
+   "id": "f40",
+   "kind": "stat card",
+   "screen": "Projects",
+   "question": "the number cards on the Projects screen",
+   "options": [
+    "f40/o1.html",
+    "f40/o2.html"
+   ]
+  },
+  {
+   "id": "f41",
+   "kind": "message or toast",
+   "screen": "Today",
+   "question": "the message after a task is saved on the Today screen",
+   "options": [
+    "f41/o1.html",
+    "f41/o2.html"
+   ]
+  },
+  {
+   "id": "f42",
+   "kind": "message or toast",
+   "screen": "Today",
+   "question": "the message after a task is saved on the Today screen",
+   "options": [
+    "f42/o1.html",
+    "f42/o2.html",
+    "f42/o3.html"
+   ]
+  },
+  {
+   "id": "f43",
+   "kind": "stat card",
+   "screen": "Team",
+   "question": "the number cards on the Team screen",
+   "options": [
+    "f43/o1.html",
+    "f43/o2.html",
+    "f43/o3.html",
+    "f43/o4.html"
+   ]
+  },
+  {
+   "id": "f44",
+   "kind": "table row",
+   "screen": "Reports",
+   "question": "the rows of the list on the Reports screen",
+   "options": [
+    "f44/o1.html",
+    "f44/o2.html",
+    "f44/o3.html"
+   ]
+  },
+  {
+   "id": "f45",
+   "kind": "table row",
+   "screen": "Team",
+   "question": "the rows of the list on the Team screen",
+   "options": [
+    "f45/o1.html",
+    "f45/o2.html"
+   ]
+  },
+  {
+   "id": "f46",
+   "kind": "table row",
+   "screen": "Files",
+   "question": "the rows of the list on the Files screen",
+   "options": [
+    "f46/o1.html",
+    "f46/o2.html",
+    "f46/o3.html",
+    "f46/o4.html"
+   ]
+  },
+  {
+   "id": "f47",
+   "kind": "empty state",
+   "screen": "Team",
+   "question": "what the Team screen shows when it has nothing yet",
+   "options": [
+    "f47/o1.html",
+    "f47/o2.html",
+    "f47/o3.html",
+    "f47/o4.html"
+   ]
+  },
+  {
+   "id": "f48",
+   "kind": "empty state",
+   "screen": "Team",
+   "question": "what the Team screen shows when it has nothing yet",
+   "options": [
+    "f48/o1.html",
+    "f48/o2.html"
+   ]
+  }
+ ]
+}

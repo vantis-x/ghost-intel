@@ -1,0 +1,61 @@
+#!/bin/sh
+# ghost-fork: the one command a building agent runs at a fork. Works from ANY folder.
+#   /path/to/vantis/bin/ghost-fork ask --project NAME --question "..." --options a.html b.html
+# Relative option paths are read from the folder you call it from; chosen_path comes back absolute.
+# Any failure prints ONE JSON object: {"action": "error", "error": "..."} and exits 1. See docs/agent-protocol.md.
+# GHOST_PYTHON swaps the Python (tests do); the default is the repo's own .venv, else python3.
+SELF="$0"
+while [ -L "$SELF" ]; do                       # follow symlinks so the repo is found even when this file is linked onto the PATH
+  LINK="$(readlink "$SELF")"
+  case "$LINK" in /*) SELF="$LINK" ;; *) SELF="$(dirname "$SELF")/$LINK" ;; esac
+done
+REPO="$(cd "$(dirname "$SELF")/.." && pwd -P)"
+case "$REPO" in *:*)    # Python splits PYTHONPATH at every colon
+  printf '{"action": "error", "error": "ghost-fork could not start: its folder path has a colon in it. Move the plugin to a folder whose path has no colon."}\n'
+  exit 1 ;;
+esac
+PY="${GHOST_PYTHON:-}"
+if [ -z "$PY" ]; then
+  PY="$REPO/.venv/bin/python"
+  [ -x "$PY" ] || PY=python3
+fi
+if ! command -v "$PY" >/dev/null 2>&1; then
+  printf '{"action": "error", "error": "ghost-fork could not start: no Python at %s"}\n' "$PY"
+  exit 1
+fi
+# python -c puts the caller's folder first on the import path; drop it so a "ghost" or "live" folder there cannot take over.
+# Python's import path: the plugin folder, then only the caller's own PYTHONPATH folders that have nothing to do with the folder this
+# was called from. A relative or missing one, and one that is, holds or sits inside that folder, is dropped before Python starts.
+HERE="$(pwd -P 2>/dev/null)"; HERE="${HERE%/}/"
+KEEP="$REPO"
+OLDIFS="$IFS"; IFS=:; set -f
+for E in ${PYTHONPATH:-}; do
+  case "$E" in /*) ;; *) continue ;; esac
+  P="$(cd "$E" 2>/dev/null && pwd -P)" || continue
+  case "$P" in *:*) continue ;; esac
+  P="${P%/}/"
+  case "$P" in "$HERE"*) continue ;; esac
+  case "$HERE" in "$P"*) continue ;; esac
+  KEEP="$KEEP:${P%/}"
+done
+IFS="$OLDIFS"; set +f
+PYTHONPATH="$KEEP" exec "$PY" -c '
+import sys
+if sys.path and sys.path[0] == "":
+    del sys.path[0]
+import json
+try:
+    from ghost import fork
+except BaseException as e:
+    print(json.dumps({"action": "error", "error": "ghost-fork could not start (%s). Run bash scripts/setup.sh in its folder, then ask again." % (str(e) or "no detail")}))
+    sys.exit(1)
+args = sys.argv[1:]
+if args[:1] == ["seed"]:
+    try:
+        from ghost import seed
+        args = seed.take_notes_flag(args)
+    except ValueError as e:
+        print(json.dumps({"action": "error", "error": str(e)}))
+        sys.exit(1)
+sys.exit(fork.main(args))
+' "$@"
