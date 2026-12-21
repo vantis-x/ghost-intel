@@ -30,9 +30,9 @@ You keep driving. You prompt as usual, and you can say anything, any time. Ghost
 It is a tool, not a checklist: what you ask for directly always wins.
 
 <p align="center">
-  <img src=".github/assets/picker.png" alt="The Ghost Intel picker showing built options for one choice" width="100%">
+  <img src=".github/assets/cards-1.png" alt="Ghost Intel cards: three built directions to pick from, a pick-one card, a did-it-work card and a before and after card" width="100%">
   <br>
-  <sub>Real, built options for one choice. Pick one, or press Tab for Something else.</sub>
+  <sub>Real cards, drawn by the real window. Every page in them is something the author built with Ghost Intel.</sub>
 </p>
 
 ## What a session is like
@@ -43,6 +43,20 @@ It is a tool, not a checklist: what you ask for directly always wins.
 - A card you do not touch waits about 20 seconds, then the build goes on with its best guess. Cards you missed wait in a small "N waiting" pill at the top right, and in `ghost-fork waiting`.
 - Each option shows the whole page, or the whole section when only that section changes. Open (or the O key) shows that option in your browser.
 - When it decides something from your memory without asking, the agent says so in one line with the undo command, for example `ghost-fork undo --fork-id <id>`.
+
+### Every card you will see
+
+<p align="center">
+  <img src=".github/assets/cards-2.png" alt="The other Ghost Intel cards: refine round, satisfied with this, review a run, hand it to, feedback, ship it, rename and approve" width="100%">
+</p>
+
+Big cards are for looks (pick a look, pick one, refine, satisfied). Medium cards check a result (did it do what you wanted, before and after, review a run, hand it to). Small cards are a quick yes or no (ship it, rename, approve). The feedback card shows up after your 1st, 5th and 20th finished build.
+
+### Built with it
+
+<p align="center">
+  <img src=".github/assets/built.png" alt="Six things built with Ghost Intel: Harbor, Relay, Tally, Fieldnote, Kiln and Wick, and a money tracker" width="100%">
+</p>
 
 ## It starts from directions, not from one thin page
 
@@ -221,7 +235,8 @@ change requests. A build can go like this (the skill guides the agent; you only 
    chosen to say what you want instead. `GHOST_NOTE=0` hides it.
 5. **Satisfied with this?** Right after your last pick, the agent does one self check against every pick and note (no unasked
    polish, no README, desktop only unless you ask), runs the app on your machine (localhost), and at once shows the final review: the whole page plus its main sections, "Yes, I'm done" or "Keep refining". Click a
-   section (Tab for a note) to say "change this part".
+   section (Tab for a note) to say "change this part". If none of the named sections are found at that address (some other app is
+   running there), no card opens and the agent is told why, so you never review the wrong page.
 6. **Refine rounds.** Keep refining shows up to 4 variants of the page as it is now, each one concrete change (an add-on, a
    removal, a wording or a layout change), each drawn whole with its change outlined, with "This is it", "None of these", the note, and a strip of
    what you picked in earlier rounds. Your pick is applied to the project and the next round starts from the new page, until you
@@ -326,9 +341,9 @@ keeps no text; the Stop hook that wakes an agent for a late pick reads the runni
 
 ## Your data
 
-- Memory, picks and the options you were shown: `~/.vantis/ghost_state`. Sleep logs: `~/.vantis/logs`. Override the state folder with `--state` or `GHOST_STATE`.
+- Memory, picks and the options you were shown: `~/.vantis/ghost_state`. Sleep logs: `~/.vantis/logs`. Override the state folder with `--state` or `GHOST_STATE`; name that folder `ghost_state` (any other name is refused with a line that says so, unless it is a practice folder or sits in a temp folder).
 - The state folder is yours alone: Ghost Intel makes its folders 700 and its files 600 (only your user can open them), and tightens a folder an older build made, once. Your notes and picks are kept there in plain text, exactly as typed, so do not type a password into a note.
-- **Feedback.** After your 1st, 5th and 20th finished build a small card asks how it is going. Nothing is sent unless you press Send. Send delivers exactly what the card shows (the answer you tapped, your optional note, the Ghost Intel version and your macOS version) over https to the author's private inbox at ghost-intel-feedback.vercel.app. Nothing is posted publicly. No project name, no picks, no code. Star on GitHub acts only when you click it: it stars the repo with your own signed-in `gh`, or opens the repo page. Later asks again after the next finished build. Don't ask again or `GHOST_FEEDBACK=0` turns it off. `ghost-fork feedback` opens it any time.
+- **Feedback.** After your 1st, 5th and 20th finished build a small card asks how it is going. Nothing is sent unless you press Send. Send delivers exactly what the card shows (the answer you tapped, your optional note, the Ghost Intel version and your macOS version) over https to the author's private inbox at ghost-intel-feedback.vercel.app. Nothing is posted publicly. No project name, no picks, no code. Star on GitHub acts only when you click it. With a signed-in `gh` it is one click: the repo is starred right there and no browser opens. Without `gh` it opens the repo page instead. Later asks again after the next finished build. Don't ask again or `GHOST_FEEDBACK=0` turns it off. `ghost-fork feedback` opens it any time.
 - Everything is stored locally. Model calls through your own `claude` carry: pictures or text descriptions of the options, your question, memory lines and past picks, and, only when the history seed runs (you turned it on with `GHOST_AUTOSEED=1` or ran `ghost-fork seed`), quotes about looks from your repo notes and your user-level CLAUDE.md.
 - One caveat: an option that links to something on the web (an image, a font, a stylesheet) will fetch it when drawn, in the window and by the headless browser (which runs with its sandbox on).
 - **The goal is the agent's sentence, never your message.** Nothing you type to your agent is stored (a note you type on a card is, see above). At the start of a build your agent may run `ghost-fork plan --goal "<one sentence>"`: who uses this and what it must do for them, in its own words. It is kept in that build's record (`builds/<build>.json`). With `GHOST_INTENT_FILES=1`, the first build that states one gives the project's goal, marked "(stated at the start)"; once the project file holds a goal it stays word for word unless a later pick of yours goes against it, so a later build's goal (a new page) only informs that page's lines. No stated goal ever goes into your general (user-level) file. A goal on more than one line, under 20 letters, over 240 characters, or with anything that looks like a login, key, link or number is not kept at all. Without one the goal stays inferred.
