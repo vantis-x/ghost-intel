@@ -28,7 +28,7 @@ import contextlib, hashlib, json, os, re, shlex, subprocess, sys, tempfile, thre
 
 from .state import private_dirs, private_file
 
-MODEL = "claude-sonnet-5-5"
+MODEL = "claude-sonnet-5-6"
 DEFAULT_CAP = 20
 MAX_ATTEMPTS = 3
 _SEM = threading.Semaphore(4)

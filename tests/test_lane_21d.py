@@ -260,9 +260,9 @@ class TestItem3TheBuildWriter(BuildC):
             got["model"] = model
             return json.dumps({"actions": []})
         llm.call = call
-        with mock.patch.object(reflect, "WRITER_MODEL", "claude-opus-5-5"):
+        with mock.patch.object(reflect, "WRITER_MODEL", "claude-opus-5-6"):
             reflect.run(self.state, "tally-landing", "tally-landing-2026-12-13")
-        self.assertEqual(got["model"], "claude-opus-5-5")
+        self.assertEqual(got["model"], "claude-opus-5-6")
 
 
 class TestWhatTheTestCReplayFound(BuildC):

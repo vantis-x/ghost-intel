@@ -61,13 +61,13 @@ class Unset(Base):
     def check(self, image_dir, tools, kind):
         cmd, prompt, cwd, env = self.capture(image_dir)
         # written out from main's ghost/llm.py, word for word
-        self.assertEqual(cmd, ["claude", "-p"] + tools + ["--model", "claude-sonnet-5-5", "--no-session-persistence",
+        self.assertEqual(cmd, ["claude", "-p"] + tools + ["--model", "claude-sonnet-5-6", "--no-session-persistence",
                                                           "--setting-sources", "", "--strict-mcp-config",
                                                           "--system-prompt", "the system"])
         self.assertEqual(prompt, "the prompt")
         self.assertEqual(cwd, image_dir or llm._clean_dir())
         self.assertEqual(env, {k: v for k, v in os.environ.items() if k != "CLAUDECODE"})
-        key = hashlib.sha256(("claude-sonnet-5-5\nt\nthe system\nthe prompt\n%s" % kind).encode()).hexdigest()[:24]
+        key = hashlib.sha256(("claude-sonnet-5-6\nt\nthe system\nthe prompt\n%s" % kind).encode()).hexdigest()[:24]
         self.assertEqual(os.listdir(self.cache), [key + ".json"])
 
     def test_text_call_is_todays_command_and_key(self):
@@ -210,7 +210,7 @@ class Custom(Base):
         self.use()
         self.assertEqual(self.ask(), "from the other one")
         words = json.dumps(shlex.split(os.environ["GHOST_LLM_CMD"]))
-        key = hashlib.sha256(("claude-sonnet-5-5\nt\nthe system\nthe prompt\ntext\ncmd:%s" % words).encode()).hexdigest()[:24]
+        key = hashlib.sha256(("claude-sonnet-5-6\nt\nthe system\nthe prompt\ntext\ncmd:%s" % words).encode()).hexdigest()[:24]
         self.assertIn(key + ".json", os.listdir(self.cache))
         self.assertEqual(len(os.listdir(self.cache)), 2)
         del os.environ["GHOST_LLM_CMD"]

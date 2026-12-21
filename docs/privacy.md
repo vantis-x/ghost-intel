@@ -10,7 +10,7 @@ Before your note is shown, things that look like keys, passwords, emails, links,
 
 Every model call goes through one function, `real_call` in `ghost/llm.py`, and it is the only place a process is started to reach a model.
 
-- **Default:** it runs your own `claude` as `claude -p --tools "" --model claude-sonnet-5-5 --no-session-persistence --setting-sources "" --strict-mcp-config --system-prompt <text>`. The call loads none of your settings, project files or MCP servers, and does not save a session. It runs on your Claude plan or credit.
+- **Default:** it runs your own `claude` as `claude -p --tools "" --model claude-sonnet-5-6 --no-session-persistence --setting-sources "" --strict-mcp-config --system-prompt <text>`. The call loads none of your settings, project files or MCP servers, and does not save a session. It runs on your Claude plan or credit.
 - **Picture calls** are the same, with only the `Read` tool on, pointed at a temporary folder that holds nothing but the option pictures (`ghost/see.py`, `ghost/llm.py`).
 - **Another model:** if you set `GHOST_LLM_CMD`, that command runs instead of `claude`, and the same text goes to it on stdin. Whatever that tool does with it is that tool's business. Pictures are never sent to it: options are described from their code (`ghost/llm.py`).
 - **Spend limit:** every attempt, retries included, counts against a cap of 20 model runs per process (`DEFAULT_CAP`, `MAX_ATTEMPTS = 3` in `ghost/llm.py`). `seed` sets its own cap of 200 (`CALL_CAP` in `ghost/seed.py`).
