@@ -45,37 +45,68 @@ The state folder is private to your user: every folder Ghost Intel makes in it i
 | `sheet.json` | The general intent lines (at most 12), dial counts, links, and the "from your history" context lines (at most 60, each with its source and project) | `ghost/memory.py`, `ghost/learn.py`, `ghost/sleep.py` |
 | `lean/<project>.json` | The lines for one project (at most 8 each) and its dial counts: live picks only, never history | same |
 | `archive.jsonl` | Every line that left the memory, with the reason | `ghost/memory.py`, `ghost/sleep.py` |
-| `record.jsonl` | One row per pick: which option you chose, what was guessed, and the mouse readings from the window (time on each card, cards passed over, the pointer path, time to the click) | `ghost/learn.py`, `ghost/fork.py` |
+| `record.jsonl` | One row per pick: which option you chose, what was guessed, and the mouse readings from the window (time on each card, cards passed over, the pointer path, time to the click), and your note if you typed one | `ghost/learn.py`, `ghost/fork.py` |
+| `notes.json` | One entry per pick that had a note: the pick's id, which step learned the note, and, when learning failed, how many times and the error. The note's own words are not here, they are in `record.jsonl`. Never trimmed | `ghost/learn.py` |
+| `journal.json` | One learned pick on its way into the memory: the new memory lines and the record row, your note included. Removed once they are saved; a run that was cut off is finished from it | `ghost/learn.py`, `ghost/reflect.py` |
+| `reflect.json`, `reflect.lock` | For each project, how many picks the build writer has read, when, and what it changed or why it failed. The lock file is empty | `ghost/reflect.py` |
+| `referee.json` | For each project and kind of choice, how often each way of guessing was right when they disagreed. Counts only | `ghost/referee.py`, `ghost/learn.py` |
+| `refs.json` | How much you lean to each reference card and tag, as small numbers (at most 400 cards and 200 tags), and your last 30 reference picks: the project name, the cards shown and the one you chose | `ghost/refs.py` |
+| `intent/`, `intent.lock` | Written only with `GHOST_INTENT_FILES=1`. One file per project (`<project>.json`) and one for you in general (`general.json`): the goal, the intent lines with their evidence, which can quote your notes word for word, project names, the look and fonts, and the path of the project folder. The lock file is empty | `ghost/intent.py` |
+| `review/` | One file per review run you sent back (`<project>/<run>.json`): the step titles, the file paths of the screenshots (not the pictures), and your notes with where on the picture you put them. For a run you approved, only that fact (`<project>/approved/<run>.json`) | `ghost/review.py` |
+| `review-drafts/` | Review notes you typed and have not sent, saved as you type. Removed when you send them; an empty lock file stays | `window/Sources/Core/Card.swift`, `ghost/fork.py` |
+| `review-pending/` | The project name and run id of a review whose notes are not learned yet. Removed once they are | `ghost/fork.py` |
+| `review-shots/` | **A full copy of the screenshot** an agent asked you to review with `ghost-fork ask --card review --shot`. No limit, and nothing removes them | `ghost/fork.py` |
+| `k1_tags.json`, `k1_log.jsonl` | An experiment, off unless you set `GHOST_K1=1`. The log holds a pick's id and an error line when it fails. The tags file would hold word pairs such as light or dark for each option; nothing in this version fills it | `ghost/k1.py` |
 | `feedback.json` | Finished build count and hashed build identifiers, each time the card was shown and what happened (sent, later, never, closed, failed), the answer, the scrubbed note and `starred`. | `ghost/feedback.py` |
-| `forks.jsonl` | One row per fork: the project name, your question, the option file paths, **the full text of every option**, the guess | `ghost/fork.py` |
+| `forks.jsonl` | One row per fork: the project name, your question, the option file paths, **the full text of every option**, the guess, which one you picked and your note if you typed one | `ghost/fork.py` |
+| `page-shots/<hash>.html` | **The full HTML of a page as a card showed it**: the page on the final review, in a refine round, or shown to you after a change. This can be your own real page, not only a mock, with whatever text is on it. At most 40 pages (`PAGE_SHOTS_KEEP`); the one shown longest ago leaves first | `ghost/fork.py` (`_remember_page`) |
+| `page-shots.json` | The list of those pages, at most 40: the project name, the page's file path or web address, the build, when it was shown, and which saved copy is its | `ghost/fork.py` (`_remember_page`) |
+| `later/` | A card you have not answered yet (`<fork>.json`): the question, the project name, the file paths and the full text of every option, and the guess. It goes when you answer or the card is dropped. The answer that came back for the agent (`<fork>.result.json`: the question, the file paths of the guess and of your pick, and your note) stays after it is read. Also empty lock files | `ghost/fork.py` |
+| `wake/` | While an agent waits for a late pick: the ids of the cards it waits for (`<session>.ids`) and an empty lock file, both named after the session id. Removed when the wait ends | `ghost/wake.py` |
 | `prompt-times.jsonl` | One row per message you send while the plugin is on: the time, the session id and the project name. Never the message. Only written when the state folder already exists. Past 1 MB it becomes `prompt-times.1.jsonl`, replacing the older one, so at most about 2 MB. Not learned memory: sleep and `seed --forget` leave it alone; delete both files to drop it | `hooks/prompt-nudge.sh` |
+| `.prompt-times.lock` | An empty folder that is there only while a row is added to `prompt-times.jsonl` | `hooks/prompt-nudge.sh` |
 | `shown.jsonl` | The order options were shown in | `ghost/fork.py` |
 | `see.json`, `dials.json` | Text descriptions of options and their scale positions, keyed by a hash of the option text | `ghost/see.py` |
 | `cache/` | Model replies, keyed by a hash of the call. The reply text and a short tag, not the prompt | `ghost/llm.py` |
 | `decided.jsonl` | One row per decision kept for a project's next pages: the project, the decision in the agent's own words, your reason when one was given, the build it came from, and which earlier decision or carried choice it replaces or changes. Never your message | `ghost/decisions.py` |
 | `trouble.jsonl` | One plain line per thing that went wrong in a background step (a damaged file that was set aside), kept until the next answer says it | `ghost/state.py` |
 | `<name>.prev`, `<name>.damaged-<time>` | The last good copy of a memory, build or intent file, and the untouched bytes of a file or log that could not be read | `ghost/state.py` |
-| `pending/` | A saved pick whose learning has not finished yet, including the options | `ghost/fork.py` |
+| `<name>.<numbers>.tmp` | A file while it is being saved, then renamed to its real name. A run that is killed can leave one behind | the file that writes `<name>` |
+| `pending/` | A saved pick whose learning has not finished yet, including the options. One that failed three times waits in `pending/failed/` to be tried again | `ghost/fork.py` |
 | `pages/<project>.md` | The intent page, if you ran `ghost-page write` or `ghost-sleep` | `ghost/page.py`, `ghost/sleep.py` |
 | `sleep.jsonl` | One line per nightly sleep | `ghost/sleep.py` |
-| `seeds/` | One record per project the history seed ran in, skipped or forgot (`<project>.json`), the first-run record (`_first-run.json`), what each run did and how long it took (`log.jsonl`), and empty lock files | `ghost/autoseed.py`, `ghost/seed.py` |
-| `builds/<build>.json` | One build: its plan (the forks to ask and the ones settled), rounds and checks. With `ghost-fork plan --goal`, one sentence the agent wrote in its own words (never your message): one line, 20 letters to 240 characters, not kept at all when it looks like a login, key, link or number. The first build that states one gives that project's goal; it never goes into the general file | `ghost/builds.py` |
+| `seeds/` | One record per project the history seed ran in, skipped or forgot (`<project>.json`), the first-run record (`_first-run.json`), what each run did and how long it took (`log.jsonl`), which one-time moves of an older memory ran (`_migrated-lane10.json`, `_carried-lane19r.json`), and empty lock files | `ghost/autoseed.py`, `ghost/seed.py` |
+| `builds/<build>.json` | One build: its plan (the forks to ask and the ones settled), rounds and checks, with your notes on them. With `ghost-fork plan --goal`, one sentence the agent wrote in its own words (never your message): one line, 20 letters to 240 characters, not kept at all when it looks like a login, key, link or number. The first build that states one gives that project's goal; it never goes into the general file | `ghost/builds.py` |
 | `notices/` | One empty file per project that was told once that the history seed is off (`seed-<project>-<hash of its name>`) | `hooks/session-start.sh` |
 | `private.json` | When this state folder was made private, and how many folders and files that changed or could not change | `ghost/state.py` |
 | `.lock` | A lock file, empty | `ghost/state.py` |
 
-`forks.jsonl` is the file to think about before you point Ghost Intel at private work: it keeps the options the agent made, in full, so that older picks can be described again later. Those options are whatever your agent wrote for the fork, usually a mock page, not your source files.
+`forks.jsonl` and `page-shots/` are the two to think about before you point Ghost Intel at private work. `forks.jsonl` keeps the options the agent made, in full, so that older picks can be described again later. Those options are whatever your agent wrote for the fork: often a mock, but in a refine round they are versions of your real page. `page-shots/` keeps your real page itself, up to 40 of them, so that the next card can show how the page looked before a change. If the page shows client names or figures, they are in that copy. The same goes for a card that is waiting for you (`later/`), a pick that is not learned yet (`pending/`) and a screenshot you were asked to review (`review-shots/`).
 
 Notes and picks are stored exactly as you typed or made them, in plain text, in the state folder on this Mac. The secret filter covers only the intent files Ghost Intel writes into your project's and your agents' files (`SECRET` and `PRIVATE` in `ghost/intent.py`), so do not type a password into a note.
 
 Other places:
 
-- `~/.vantis/logs/sleep.log`, only if you schedule the nightly sleep (`launchd/`).
-- Temporary folders under your temp folder: `ghost-fork-` and `ghost-collect-` (the options handed to the window), `ghost-pics-` (the option pictures for a See call) and `ghost-shot-` (one option's page and a throwaway browser profile). All four are removed after use. `ghost-clean-` is made once per process and used as the working folder of text-only model calls. Nothing is written into it by this code, and it is not removed.
+- `~/.vantis/logs/sleep.log`, only if you schedule the nightly sleep (`launchd/`). Scheduling it also puts `com.vantis.ghost-sleep.plist` in `~/Library/LaunchAgents`.
+- `~/.vantis/refs` is yours: Ghost Intel reads the reference cards you put there and never writes to it (`OWN` in `ghost/refs.py`).
+- `~/Library/Caches/ghost-intel/`, kept between runs (`ghost/window.py`): the picker window's program (`window-<hash>/`, built in a `.build-` folder that is then removed); the line of cards waiting for their turn (`queue/`: per card the project name, its question and the agent's name, removed when it is shown, and `queue/last.json`, the project name and id of the last card shown); `waiting.json`, how many cards wait for you and the command that opens them, with the path of your state folder; and empty lock and touch files. `motion-v<number>.json` there (`ghost/see.py`) says what moves on each option that was drawn, keyed by a hash of the option, the newest 400.
+- `~/Library/WebKit/ghost` and `~/Library/Caches/ghost`, made by macOS for the web view in the picker window, whose program is called `ghost`. Like a browser's own folders, they can hold files an option fetched from the web.
+- Your agents' files (CLAUDE.md, AGENTS.md, GEMINI.md, `.cursor/rules/ghost-intel.mdc`), only if you run `ghost-page install` (in the project folder) or set `GHOST_INTENT_FILES=1` (in the project folder, and your user-level files too). Ghost Intel writes one marked block and leaves the rest as it was. The first time, a file that already had text is copied whole to `<file>.ghost-intel.bak` next to it, and that copy stays (`ghost/adapters.py`, `ghost/intent.py`).
+- Temporary folders under your temp folder, removed after use (a run that is killed can leave one behind):
+  - `ghost-fork-` and `ghost-collect-`: the options handed to the window.
+  - `ghost-loop-`: the page before and after a change, and their pictures.
+  - `ghost-review-`: the frames of a recording you review.
+  - `ghost-feedback-`: the feedback card's answer and note until the card closes.
+  - `ghost-pics-`: the option pictures for a See call.
+  - `ghost-shot-`, `ghost-dom-`, `ghost-motion-`, `ghost-cards-` and `ghost-spread-`: option pages being drawn or compared, their pictures, and a throwaway browser profile.
+  - `ghost-pic-` and `ghost-same-`: smaller copies of a picture.
+  - `ghost-seed-dry-` and `ghost-compare-`: a throwaway state folder for `ghost-fork seed --dry-run` and `ghost-fork compare`.
+- Temporary folders that are not removed by this code: `ghost-clean-`, made once per process and used as the working folder of text-only model calls, with nothing written into it by this code; and `ghost-tour-` and `ghost-tour-files-`, the sample pages of `ghost-fork tour` and your answers to them.
+- `ghost-intel-request/` and `ghost-intel-nudge/` in your temp folder: one small file per session, named after the session id, with the time of your last message and of the last reminder. Never the message (`hooks/prompt-nudge.sh`, `hooks/fork-nudge.sh`).
 - A file `ghost-intel-last-ask` in your temp folder, touched by `ghost-fork ask` and read by the hooks for its age only. `ASK_STAMP` in `ghost/fork.py`.
 - If you install hooks directly with `scripts/install-hooks.sh --target <dir>` (instead of the plugin route), it writes to `<dir>/settings.json` and `<dir>/ghost-intel-hooks/`. If one of those is a link (a `settings.json` kept in a dotfiles folder, say), the write goes through to the file or folder it points at, which can be outside `<dir>`, with a short-lived temporary file next to it; a link that leads into the Ghost Intel repository is refused. `<dir>/ghost-intel-hooks/` holds copies of the hook scripts, `journal.json` (which keeps the exact original bytes of `<dir>/settings.json` for byte-for-byte restore), `.lock` (file lock), and a temporary `pending.json` written before any file changes and removed on commit or rollback (`scripts/hooks_install.py`). It never flips global hook switches (such as `disableAllHooks`) and never modifies hooks it did not write. `scripts/uninstall-hooks.sh --target <dir>` restores the exact original bytes when `settings.json` is unchanged since install, or removes only Ghost Intel's entries if you edited it.
 - The `"Applied your intent: <line>"` audit line and the one-line report when the gate acts alone appear only in chat (`ghost/page.py`, `hooks/session-start.sh`); nothing extra is stored or sent off your machine.
-- Nothing is ever written inside the plugin folder or the repository.
+- None of your data is written inside the plugin folder or the repository. What can appear there is made from the code itself: Python's `__pycache__` folders and, in a clone you set up yourself, `.venv/` and the built `window/ghost`.
 
 ## Seed
 
@@ -90,12 +121,19 @@ The history seed is the one part that reads outside the state folder. It is off 
 ## Erase everything
 
 ```sh
-rm -rf ~/.vantis/ghost_state ~/.vantis/logs
+rm -rf ~/.vantis/ghost_state ~/.vantis/logs ~/Library/Caches/ghost-intel
 ```
 
-Use the folder you set with `--state` or `GHOST_STATE` if you changed it. Nothing is stored anywhere else that persists. Removing the plugin or the repository does not touch this data, on purpose: your memory survives a reinstall.
+Use the folder you set with `--state` or `GHOST_STATE` if you changed it. Do it with no card open. That covers every row of the table above, the page copies included. These stay, and you remove them separately:
 
-To erase part of it: `ghost-fork seed --project <name> --forget` removes what the history seed learned for one project; delete `lean/<project>.json` to forget one project, or delete `forks.jsonl` to drop the stored options. Past picks then stop being used as recent history, and `undo` and `stats` lose them.
+- The blocks in your agents' files, and the `.ghost-intel.bak` copies next to them. `ghost-page uninstall --agent all`, run in the project folder, takes out the block `ghost-page install` wrote. No command takes out the blocks `GHOST_INTENT_FILES=1` wrote: unset it, then delete the text from `<!-- ghost-intel:project-intent:start -->` (in your user-level files, `general-intent`) to its `end` line.
+- The web view's folders, `~/Library/WebKit/ghost` and `~/Library/Caches/ghost`.
+- The nightly sleep's schedule ([launchd/README.md](../launchd/README.md)), and hooks you installed with `scripts/install-hooks.sh` (`scripts/uninstall-hooks.sh`).
+- What is left in your temp folder, and the reference cards you put in `~/.vantis/refs`.
+
+Removing the plugin or the repository does not touch this data, on purpose: your memory survives a reinstall.
+
+To erase part of it: `ghost-fork seed --project <name> --forget` removes what the history seed learned for one project; delete `lean/<project>.json` and `lean/<project>.json.prev` together to forget one project's lines (with only the first gone, the last good copy is put back); delete `page-shots/` and `page-shots.json` to drop the saved pages; or delete `forks.jsonl` to drop the stored options. Past picks then stop being used as recent history, and `undo` and `stats` lose them. Options can also still be in `later/` and `pending/`.
 
 A feedback note you sent sits in the author's private inbox, with no name and no address on it. To have one removed, open an issue on the repo that says the day and rough time you sent it. The author deletes it and says so there.
 
