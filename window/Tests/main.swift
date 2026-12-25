@@ -691,6 +691,14 @@ do {
     check(near(Double(card(a).maxY), Double(vis.maxY - Card.edge)) && near(Double(card(b).maxY), Double(vis.maxY - Card.edge)),
           "aside: the strip sits at the bottom edge")
     check(card(a).width == 720 && card(a).height == 120, "aside: the strip keeps the size the page asked for")
+    // lane 45: a browser window low on the screen: the bottom spots would cover where its page starts, so the strip goes to the top
+    let laptop = CGRect(x: 0, y: 25, width: 1512, height: 957), low = CGRect(x: 400, y: 600, width: 700, height: 380)
+    let lowStart = CGRect(x: low.minX, y: low.minY, width: CardAside.pageStart.width, height: CardAside.pageStart.height)
+    let c = CardAside.stripFrame(visible: laptop, browser: low, width: 720, height: 64)
+    check(!card(c).intersects(lowStart) && laptop.contains(card(c)), "aside: the strip never covers where the page starts", "\(c)")
+    check(near(Double(card(c).minY), Double(laptop.minY + Card.edge)), "aside: a low browser window sends the strip to the top edge", "\(c)")
+    let full = CardAside.stripFrame(visible: vis, browser: vis, width: 720, height: 120)
+    check(near(Double(card(full).maxY), Double(vis.maxY - Card.edge)), "aside: a maximized browser keeps the strip at the bottom edge")
     let none = CardAside.stripFrame(visible: vis, browser: nil, width: 720, height: 120)
     check(near(Double(card(none).maxX), Double(vis.maxX - Card.edge)), "aside: no browser known = the right side, where the card docks")
     let huge = CardAside.stripFrame(visible: CGRect(x: 0, y: 25, width: 1000, height: 700), browser: nil, width: 4000, height: 2000)

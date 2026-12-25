@@ -157,15 +157,18 @@ class TestTheBeforeIsTheSamePage(CardBase):
         cur = write(os.path.join(self.tmp, "relay.html"), "<html><body><p>Version one</p></body></html>")
         log = []
         with mock.patch.object(fork, "_as_picture", drawer(log)):
-            fork.loopback("shop", "v1", self.state, cur, item="Quotes", build="b1", runner=Capture({"chosen": 0, "ms_to_pick": 5, "signals": {}}))
+            first = Capture({"chosen": 0, "ms_to_pick": 5, "signals": {}})
+            fork.loopback("shop", "v1", self.state, cur, item="Quotes", build="b1", runner=first)
             write(cur, "<html><body><p>Version two, with more words</p></body></html>")
             win = Capture({"chosen": 1, "ms_to_pick": 5, "signals": {}})
             fork.loopback("shop", "v2", self.state, cur, item="Quotes", build="b1", runner=win)
         d = win.moments[-1]["card"]["details"]
         self.assertTrue(d.get("before"))
         self.assertNotEqual(d["before"], d["after"])
-        drawn = [w for n, w, _ in log if n == "before"]
-        self.assertTrue(drawn and "Version one" in drawn[-1], "the before is version one of the same page")
+        drawn = [w for n, w, _ in log if n == "after"]
+        self.assertIn("Version one", drawn[0])
+        self.assertEqual(d["before"], first.moments[-1]["card"]["details"]["after"],
+                         "the before is the picture of version one that the first card showed (lane 45: kept, not drawn again)")
 
     def test_an_unreadable_page_store_shows_the_result_and_is_never_written_over(self):
         cur = write(os.path.join(self.tmp, "relay.html"), "<html><body><p>Quotes</p></body></html>")

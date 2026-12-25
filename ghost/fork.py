@@ -28,7 +28,7 @@ Every command prints exactly one JSON object. Errors print {"action": "error", "
 learned or saved when a command errors. The window is run by a function you can swap (tests do): runner(moment_path, timeout) -> dict.
 Forks live in <state>/forks.jsonl (append only: a "fork" row per fork, an "undo" row per undo).
 """
-import argparse, base64, contextlib, fcntl, hashlib, io, json, math, os, random, re, shlex, shutil, signal, statistics, subprocess, sys, tempfile, threading, time, uuid
+import argparse, base64, contextlib, fcntl, hashlib, io, json, math, os, random, re, shlex, shutil, signal, statistics, struct, subprocess, sys, tempfile, threading, time, uuid, zlib
 
 
 import html as html_mod
@@ -2321,30 +2321,46 @@ def _page_sha(html):
     return hashlib.sha256((html or "").encode("utf-8", "replace")).hexdigest()[:24]
 
 
-def _remember_page(state, project, where, html, base=None, build=None):
+def _keep_shot(state, name, data):
+    """One file under page-shots/, written whole (a temp file, then a rename). Call with the state lock held."""
+    rel = os.path.join(PAGE_SHOTS, name)
+    if not os.path.exists(state.path(rel)):
+        state.dirs(state.path(PAGE_SHOTS))
+        tmp = state.path(rel + ".%d.tmp" % os.getpid())
+        with state.open_private(tmp, "wb") as f:
+            f.write(data)
+        os.replace(tmp, state.path(rel))
+
+
+def _remember_page(state, project, where, html, base=None, build=None, picture=None):
     """Keep the page as this card shows it: the before of the next loop-back of the same page, and the page a picture-only loop-back
-    opens. Never raises: a page that cannot be kept only means the next loop-back may show no before."""
+    opens. picture = (the picture file the card showed, the section it frames or None): kept too, as the exact before of the next
+    loop-back in that frame. Never raises: a page that cannot be kept only means the next loop-back may show no before."""
     try:
         key, w = _page_id(project, where)
         sha = _page_sha(html)
-        rel = os.path.join(PAGE_SHOTS, sha + ".html")
+        entry = {"where": w, "project": project, "build": builds_mod.safe(build) if build else None, "at": time.time(),
+                 "sha": sha, "base": base}
+        shot = None
+        if picture and os.path.splitext(picture[0])[1].lower() in PICTURE_EXT:
+            with open(picture[0], "rb") as f:
+                shot = f.read()
+            entry["pic"] = hashlib.sha256(shot).hexdigest()[:24] + os.path.splitext(picture[0])[1].lower()
+            entry["pic_section"] = picture[1] or None
         with state.lock():
-            if not os.path.exists(state.path(rel)):
-                state.dirs(state.path(PAGE_SHOTS))
-                tmp = state.path(rel + ".%d.tmp" % os.getpid())
-                with state.open_private(tmp, encoding="utf-8") as f:
-                    f.write(html)
-                os.replace(tmp, state.path(rel))
+            _keep_shot(state, sha + ".html", html.encode("utf-8"))
+            if shot is not None:
+                _keep_shot(state, entry["pic"], shot)
             index = state.read_json(PAGE_SHOTS_INDEX, {})
             index.pop(key, None)
-            index[key] = {"where": w, "project": project, "build": builds_mod.safe(build) if build else None, "at": time.time(),
-                          "sha": sha, "base": base}
+            index[key] = entry
             for k in list(index)[:max(0, len(index) - PAGE_SHOTS_KEEP)]:
                 del index[k]                         # newest last: the file's order is the age order
             state.write_json(PAGE_SHOTS_INDEX, index)
-            used = {e.get("sha") for e in index.values()}
+            kept = [e for e in index.values() if isinstance(e, dict)]
+            used = {"%s.html" % e.get("sha") for e in kept} | {e.get("pic") for e in kept}
             for name in os.listdir(state.path(PAGE_SHOTS)):
-                if name.endswith(".html") and name[:-5] not in used:
+                if os.path.splitext(name)[1].lower() in (".html",) + tuple(PICTURE_EXT) and name not in used:
                     os.remove(state.path(PAGE_SHOTS, name))
     except (OSError, ValueError):
         pass
@@ -2373,6 +2389,22 @@ def _shown_page(state, project, where):
         return None, None
 
 
+def _shown_picture(state, project, where, section, tmp):
+    """The picture the last card of this project showed for this page in this frame (the whole page, or one section), copied into
+    tmp so the card can read it while another command writes; None when none was kept."""
+    key, _ = _page_id(project, where)
+    e = _page_index(state).get(key)
+    name = e.get("pic") if isinstance(e, dict) else None
+    if not isinstance(name, str) or os.path.basename(name) != name or (e.get("pic_section") or None) != (section or None):
+        return None
+    out = os.path.join(tmp, "shown-before" + os.path.splitext(name)[1])
+    try:
+        shutil.copyfile(state.path(PAGE_SHOTS, name), out)
+    except OSError:
+        return None
+    return out
+
+
 def _working_page(state, project, build=None):
     """The page the builder is working on, as far as Ghost Intel knows: the last page any card of this project (and build, when one is
     given and has one) showed. None when no card has shown a page."""
@@ -2382,10 +2414,103 @@ def _working_page(state, project, build=None):
     return mine[-1]["where"] if mine else None
 
 
+PNG_READ_MAX = 2_000_000     # pixels: a bigger PNG is not unpacked in Python (too slow); its packed data is still compared
+PNG_CHANNELS = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}     # color type -> bytes a pixel
+
+
+def _png_parts(path):
+    """What decides a PNG's pixels: (width, height, color type, palette, transparency, the unpacked scanlines). Raises ValueError
+    for a file this reader does not cover (not a PNG, not 8 bits a channel, interlaced, cut short)."""
+    with open(path, "rb") as f:
+        data = f.read()
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError("not a PNG")
+    at, head, parts, packed = 8, None, {b"PLTE": b"", b"tRNS": b""}, []
+    while at + 8 <= len(data):
+        size, kind = struct.unpack_from(">I4s", data, at)
+        body = data[at + 8: at + 8 + size]
+        at += 12 + size
+        if kind == b"IHDR":
+            head = struct.unpack(">IIBBBBB", body)
+        elif kind == b"IDAT":
+            packed.append(body)
+        elif kind in parts:
+            parts[kind] = body
+        elif kind == b"IEND":
+            break
+    if not head or head[2] != 8 or head[3] not in PNG_CHANNELS or head[6] != 0:
+        raise ValueError("a PNG this reader does not cover")
+    w, h, kind = head[0], head[1], head[3]
+    raw = zlib.decompress(b"".join(packed))
+    if len(raw) != h * (w * PNG_CHANNELS[kind] + 1):
+        raise ValueError("a PNG cut short")
+    return w, h, kind, parts[b"PLTE"], parts[b"tRNS"], raw
+
+
+def _png_rows(parts):
+    """(width, height, 3, rows) as cardcheck reads pictures: each row R, G, B per pixel, see-through parts laid on white."""
+    w, h, kind, palette, clear, raw = parts
+    n = PNG_CHANNELS[kind]
+    stride, rows, prev = w * n, [], bytearray(w * n)
+    for y in range(h):
+        f, line = raw[y * (stride + 1)], bytearray(raw[y * (stride + 1) + 1:(y + 1) * (stride + 1)])
+        for i in range(stride if f else 0):
+            left = line[i - n] if i >= n else 0
+            up = prev[i]
+            if f == 1:
+                add = left
+            elif f == 2:
+                add = up
+            elif f == 3:
+                add = (left + up) >> 1
+            else:
+                corner = prev[i - n] if i >= n else 0
+                p = left + up - corner
+                pa, pb, pc = abs(p - left), abs(p - up), abs(p - corner)
+                add = left if pa <= pb and pa <= pc else (up if pb <= pc else corner)
+            line[i] = (line[i] + add) & 255
+        prev = line
+        out = bytearray()
+        for x in range(w):
+            px = line[x * n:(x + 1) * n]
+            if kind == 3:
+                rgb, a = palette[px[0] * 3:px[0] * 3 + 3], (clear[px[0]] if px[0] < len(clear) else 255)
+            elif kind in (0, 4):
+                rgb, a = bytes((px[0],) * 3), (px[1] if kind == 4 else 255)
+            else:
+                rgb, a = px[:3], (px[3] if kind == 6 else 255)
+            if len(rgb) != 3:
+                raise ValueError("a PNG color outside its palette")
+            out += rgb if a == 255 else bytes((c * a + 255 * (255 - a)) // 255 for c in rgb)
+        rows.append(bytes(out))
+    return w, h, 3, rows
+
+
+def _near(a, b):
+    """Two pictures as cardcheck reads them: too few changed pixels to see, and no page-wide shift of color."""
+    if a[:2] != b[:2]:
+        return False
+    n = cardcheck_mod.changed_pixels(a, b, stop=cardcheck_mod.NEAR_PIXELS, shift=1)
+    return n < cardcheck_mod.NEAR_PIXELS and not cardcheck_mod.wide_change(a, b, 1)
+
+
+def _same_png(a, b):
+    """Two PNG files read here, with no image tool: do they look the same? False when either cannot be read (not known to match)."""
+    try:
+        pa, pb = _png_parts(a), _png_parts(b)
+        if pa == pb:
+            return True                              # the same pixels, packed or labelled another way
+        if pa[:2] != pb[:2] or pa[0] * pa[1] > PNG_READ_MAX:
+            return False
+        return _near(_png_rows(pa), _png_rows(pb))
+    except (OSError, ValueError, IndexError, struct.error, zlib.error):
+        return False
+
+
 def _looks_same(a, b):
     """Two pictures a slider would show with nothing to see: the same bytes, or (both read by sips at card width) fewer changed pixels
-    than the card check counts as a change and no page-wide shift of color. Pictures that cannot be read are compared by bytes only."""
-    import struct
+    than the card check counts as a change and no page-wide shift of color. When sips cannot read them, PNG files are read here
+    (_same_png); pictures nothing can read are compared by bytes only."""
     if _same_file(a, b):
         return True
     work = tempfile.mkdtemp(prefix="ghost-same-")
@@ -2395,14 +2520,11 @@ def _looks_same(a, b):
             out = os.path.join(work, "%d.bmp" % i)
             r = subprocess.run(["sips", "--resampleWidth", "640", "-s", "format", "bmp", str(p), "--out", out], capture_output=True, timeout=30)
             if r.returncode != 0 or not os.path.exists(out):
-                return False
+                return _same_png(a, b)
             bmps.append(cardcheck_mod._bmp(out))
-        if bmps[0][:2] != bmps[1][:2]:
-            return False
-        n = cardcheck_mod.changed_pixels(bmps[0], bmps[1], stop=cardcheck_mod.NEAR_PIXELS, shift=1)
-        return n < cardcheck_mod.NEAR_PIXELS and not cardcheck_mod.wide_change(bmps[0], bmps[1], 1)
+        return _near(bmps[0], bmps[1])
     except (OSError, ValueError, struct.error, subprocess.SubprocessError, cardcheck_mod.Skip):
-        return False                                 # not readable as a picture here: the slider is shown, as before
+        return _same_png(a, b)                       # sips is missing or gave nothing readable
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
@@ -2455,7 +2577,10 @@ def loopback(project, question, state, after, before=None, item=None, build=None
         before_src = before if before_pic else None
         before_open = before_src
         if before_pic is None and now_html is not None:
-            # lane 22b: no --before = the same page as the last card showed it, before this change (framed as the after is)
+            # no --before = the picture the last card showed for this page: what he saw, whatever changed since (page, style, script)
+            before_pic = _shown_picture(state, project, after, section, tmp)
+        if before_pic is None and now_html is not None:
+            # lane 22b: no picture kept = the same page as the last card showed it, before this change (framed as the after is)
             shown, old_html = _shown_page(state, project, after)
             if shown and shown["sha"] == _page_sha(now_html):
                 # the page source did not change since it was shown: the same picture (an app's scripts and styles may have changed
@@ -2479,7 +2604,7 @@ def loopback(project, question, state, after, before=None, item=None, build=None
                 except ForkError:
                     before_pic = None                # it cannot be drawn here: the card shows only the result, no slider
         after_pic = pic(after, "after")
-        if section and before_pic and _same_file(before_pic, after_pic):
+        if section and before_src and _same_file(before_pic, after_pic):
             # reviewer round 1: the section looks the same before and after, so the change is elsewhere: when the whole pages
             # differ, show the whole pages; never a frame that hides the change he is asked to judge
             wb, wa = _as_picture(before_src, tmp, "before-whole"), _as_picture(after, tmp, "after-whole")
@@ -2494,8 +2619,8 @@ def loopback(project, question, state, after, before=None, item=None, build=None
                                    before=before_pic, steps=steps)
         except cards_mod.CardError as e:
             raise ForkError(str(e))
-    if now_html is not None:
-        _remember_page(state, project, after, now_html, now_base, build)     # this after is the next loop-back's before
+        if now_html is not None:                     # this after is the next loop-back's before
+            _remember_page(state, project, after, now_html, now_base, build, picture=(after_pic, section))
     det = card.setdefault("details", card.get("details") or {})
     # lane 20b: the real pages open in the browser (O), and a before that looks like the after is said, never refused
     # lane 22b (test D: 7 of 21 loop-backs sent a screenshot as --after, so O opened nothing): a picture opens the page the builder is

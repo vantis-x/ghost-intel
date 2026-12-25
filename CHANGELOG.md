@@ -40,6 +40,9 @@ First public version. Early, tested by its author.
 - With `GHOST_INTENT_FILES=1`, a new page in a project whose page you already passed ("Looks good, ship it" or "This is it") builds the finished page's look and type and does not ask for them again. A pick you made since, or a kind you name again, is asked; a change asks what it names. The plan may add up to two questions about intent the project file still lists as unknown.
 - An option that comes out blank where the others show content is turned away before the window opens, with the file named and what to do: fix it, or ask again with `--blank-ok` when it is meant to look like that (an empty state, a removal).
 - The note you just typed on the final review or a refine round leads the guess for the next refine round, ahead of memory lines and recent picks.
+- The before and after slider no longer shows the same picture twice. A card that shows a page after a change keeps the exact picture it showed (in `page-shots/`, private, one per saved page), and the next card for that page uses it as the before, so a change in a stylesheet, a script or the app's data shows up. A `--before` you pass still wins. With no earlier picture the card shows one picture and says so, and two pictures with the same pixels never make a slider, also when `sips` cannot run.
+- Pressing O twice, double clicking "Open result", or clicking and then pressing the key opens the page once, where each press used to open another window. Asking again a second later opens it again. The card window also loads when `HOME` names a folder that does not exist yet.
+- After you open a page from a card, the strip the card steps aside to never covers the top left of the browser window, where the page starts. When the usual spot at the bottom edge would (a browser window low on the screen), the strip takes the other side or the top edge.
 
 ### Security
 

@@ -224,15 +224,28 @@ enum CardAside {
             : "GHOST_CARD_ASIDE=\(v) is not a setting (strip or stay): the card steps aside as a strip"
     }
 
+    static let pageStart = CGSize(width: 400, height: 300)     // the top-left of the browser window, where a page starts: kept clear
+
     /// The strip's window (with the card margin), in display points with a top-left origin: `edge` above the bottom of the visible
     /// screen, on the left when the browser window's middle is right of the screen's middle, else on the right (where the card docks;
-    /// also when the browser is not known).
+    /// also when the browser is not known). When that spot would cover where the page starts (a browser window low on the screen), the
+    /// next spot that does not: the other side of the bottom edge, then the top edge.
     static func stripFrame(visible: CGRect, browser: CGRect?, width: CGFloat, height: CGFloat) -> CGRect {
         let w = min(width, max(200, visible.width - 2 * Card.edge))
         let h = min(height, max(48, visible.height - 2 * Card.edge))
+        let leftX = visible.minX + Card.edge, rightX = visible.maxX - Card.edge - w
         let left = browser.map { $0.width > 0 && $0.midX > visible.midX } ?? false
-        let x = left ? visible.minX + Card.edge : visible.maxX - Card.edge - w
-        return CGRect(x: x, y: visible.maxY - Card.edge - h, width: w, height: h).insetBy(dx: -Card.margin, dy: -Card.margin)
+        var spots: [CGRect] = []
+        for y in [visible.maxY - Card.edge - h, visible.minY + Card.edge] {
+            for x in left ? [leftX, rightX] : [rightX, leftX] { spots.append(CGRect(x: x, y: y, width: w, height: h)) }
+        }
+        var pick = spots[0]
+        if let b = browser, b.width > 0, b.height > 0 {
+            let start = CGRect(x: b.minX, y: b.minY, width: min(pageStart.width, b.width), height: min(pageStart.height, b.height))
+            let covered: (CGRect) -> CGFloat = { let i = $0.intersection(start); return i.isNull ? 0 : i.width * i.height }
+            pick = spots.first { covered($0) == 0 } ?? spots.min { covered($0) < covered($1) }!
+        }
+        return pick.insetBy(dx: -Card.margin, dy: -Card.margin)
     }
 }
 

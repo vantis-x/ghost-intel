@@ -336,6 +336,7 @@ final class CardLive: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
     var asideOn = false                            // shown as the strip
     var stripSize = CGSize(width: 720, height: 96) // the strip as the page measured it (without the margin)
     var browserAt: CGRect? = nil                   // the browser window, display points with a top-left origin; nil = not known
+    var lastOpen: (target: URL, at: Double)? = nil // the page last opened from this card, and when (CardOpen.isRepeat)
     var openURL: (URL) -> Void = { _ = NSWorkspace.shared.open($0) }
     var browserRect: (URL) -> CGRect? = { CardLive.frontWindow(opening: $0) }
     lazy var screenRects: () -> (frame: CGRect, visible: CGRect) = { [unowned self] in (self.screen.frame, self.screen.visibleFrame) }
@@ -405,6 +406,7 @@ final class CardLive: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
     var displaySize: CGSize { screen.frame.size }
 
     static func configuration(queue: [String: Any], handler: WKScriptMessageHandler?) -> WKWebViewConfiguration {
+        WebHome.ensure()
         let cfg = WKWebViewConfiguration()
         let q = (try? JSONSerialization.data(withJSONObject: queue)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
         cfg.userContentController.addUserScript(WKUserScript(source: "window.GHOST_QUEUE = \(q);", injectionTime: .atDocumentStart, forMainFrameOnly: true))
@@ -517,9 +519,12 @@ final class CardLive: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
             finish(answer: m, timedOut: false)
         case "open":                                               // lane 20b: an option's own page in the default browser; not a pick
             if let u = m["url"] as? String, let url = CardOpen.target(u, allowed: CardOpen.allowed(raw)) {
-                openURL(url)
+                if !CardOpen.isRepeat(url, last: lastOpen, now: clock()) {
+                    lastOpen = (url, clock())
+                    openURL(url)
+                }
                 touch()
-                stepAside(from: url)                               // lane 22b: and the card gets out of the page's way
+                stepAside(from: url)                               // lane 22b: and the card gets out of the page's way (a repeat too)
             }
         default:
             break
@@ -745,6 +750,14 @@ enum CardOpen {
         if low.hasPrefix("http://") || low.hasPrefix("https://") { return URL(string: s) }
         guard s.hasPrefix("/"), FileManager.default.fileExists(atPath: s) else { return nil }
         return URL(fileURLWithPath: s)
+    }
+
+    /// The same page asked for again this soon after it was opened is one ask (a second press of O, a double click, a click then the
+    /// key): nothing new is opened. Later, or for another page, it opens.
+    static let again = 1.0
+    static func isRepeat(_ url: URL, last: (target: URL, at: Double)?, now: Double) -> Bool {
+        guard let l = last, l.target.standardized == url.standardized else { return false }
+        return now >= l.at && now - l.at < again
     }
 
     /// Test only (`ghost card-open-selfcheck`): the rule above, with no window and nothing opened.
