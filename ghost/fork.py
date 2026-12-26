@@ -105,7 +105,10 @@ def _window_proc(cmd, timeout, lock_fd, watch=None):
                 stop = watch is not None and watch()
                 if stop or time.monotonic() >= deadline:
                     _kill_group(p)
-                    p.communicate()
+                    try:
+                        p.communicate(timeout=1)
+                    except subprocess.TimeoutExpired:        # a helper outside the group still holds the pipe
+                        pass
                     if stop:
                         return None
                     raise subprocess.TimeoutExpired(cmd, timeout)

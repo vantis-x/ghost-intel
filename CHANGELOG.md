@@ -43,6 +43,8 @@ First public version. Early, tested by its author.
 - The before and after slider no longer shows the same picture twice. A card that shows a page after a change keeps the exact picture it showed (in `page-shots/`, private, one per saved page), and the next card for that page uses it as the before, so a change in a stylesheet, a script or the app's data shows up. A `--before` you pass still wins. With no earlier picture the card shows one picture and says so, and two pictures with the same pixels never make a slider, also when `sips` cannot run.
 - Pressing O twice, double clicking "Open result", or clicking and then pressing the key opens the page once, where each press used to open another window. Asking again a second later opens it again. The card window also loads when `HOME` names a folder that does not exist yet.
 - After you open a page from a card, the strip the card steps aside to never covers the top left of the browser window, where the page starts. When the usual spot at the bottom edge would (a browser window low on the screen), the strip takes the other side or the top edge.
+- A saved model reply or a saved drawing that is damaged on disk (cut in half, empty, not JSON) no longer stops the card. It counts as missing: it is made again and saved again.
+- When a card is put away, a helper program the window started that is still running can no longer hold up the answer. Ghost Intel waits one second for it, then goes on.
 
 ### Security
 

@@ -823,7 +823,6 @@ class TestRound2(WakeCase):
         kids = [p for p in self._tree(parent.pid) if p != parent.pid]
         self.assertTrue(kids)
         parent.kill()                                                    # the session dies, nobody reaps it
-        time.sleep(0.2)
         self.assertTrue(self.wait_for(lambda: not [p for p in kids if p in self._tree(p)], 10), "the wait outlived its session")
         self.assertTrue(self.wait_for(lambda: self.wake_dir() == [], 5))
 
@@ -834,7 +833,7 @@ class TestRound2(WakeCase):
         self.procs.append(parent)
         self.addCleanup(self._kill_tree, parent.pid)
         self.assertTrue(self.wait_for(lambda: any(n.endswith(".lock") for n in self.wake_dir())))
-        time.sleep(2.5)                                                  # longer than the alive check: still waiting, not mistaken for orphaned
+        time.sleep(patient(2.5))                                         # longer than the alive check: still waiting, not mistaken for orphaned
         self.assertTrue(any(n.endswith(".lock") for n in self.wake_dir()), "it gave up although its session was alive")
 
     # ---- new 4: the transcript reader

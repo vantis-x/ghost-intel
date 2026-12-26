@@ -129,12 +129,13 @@ def real_call(system, prompt, cache_dir, tag, must_match, image_dir=None, valida
     key = hashlib.sha256(keyed.encode()).hexdigest()[:24]
     path = os.path.join(cache_dir, key + ".json")
     if os.path.exists(path):
-        with open(path) as f:
-            cached = json.load(f)["out"]
         try:                                    # a reply cached by an older version may not pass today's shape check: do not trust it
+            with open(path) as f:
+                cached = json.load(f)["out"]
             if validate:
                 validate(cached)
-            return cached
+            if isinstance(cached, str):
+                return cached
         except Exception:
             pass
     env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE"}

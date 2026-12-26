@@ -22,6 +22,14 @@ bash scripts/check.sh
 
 It prints one PASS or FAIL line per step and stops at the first failure. It makes no network call, no model call and opens no window: the Python tests use fakes and temporary folders, and the Swift tests check logic only.
 
+The first step is the lint and the type check for all Python files:
+
+```sh
+python3 -I scripts/static_check.py
+```
+
+It needs nothing but Python 3.9 or newer: the checker is one file in this repo, `scripts/static_check.py`, so its version is the commit you are on, and there is nothing to install. It is a developer tool; the plugin never runs it. Its rules come from bugs this project really had, and each finding says how to fix it. Findings from before the check existed are listed in `scripts/static_baseline.json`. That list only gets shorter: when you fix one, take it off with `python3 -I scripts/static_check.py --prune`.
+
 By default the Python test run leaves about half of the machine's cores free, so you can keep working while it runs. Set `GHOST_TEST_WORKERS` and `GHOST_TEST_WINDOW_SLOTS` to change that.
 
 ## Rules
@@ -32,7 +40,7 @@ By default the Python test run leaves about half of the machine's cores free, so
 - **Tests never call a real model.** Replace `llm.call`, as the existing tests do.
 - **Do not change what is stored on disk without saying so.** Memory files in `~/.vantis/ghost_state` belong to users. A change to a file format needs a migration or a clear note in the pull request and in [CHANGELOG.md](CHANGELOG.md).
 - **Keep [docs/privacy.md](docs/privacy.md) true.** If your change adds a model call, a stored file, or anything that leaves the machine, update it in the same pull request.
-- Add a line to [CHANGELOG.md](CHANGELOG.md) under the unreleased version.
+- Add a line to [CHANGELOG.md](CHANGELOG.md) under the unreleased version. Its first sentence becomes the title of the public commit, so keep it under 72 characters.
 
 ## Where things are
 

@@ -1,0 +1,11 @@
+[
+["unguarded-json", "ghost/proof.py", "gate", "bar = json.load(f)"],
+["unguarded-json", "ghost/proof.py", "load_key", "return json.load(f)"],
+["unguarded-json", "ghost/proof.py", "main", "old = json.load(open(a.bar)) if os.path.exists(a.bar) else None"],
+["unguarded-json", "ghost/proof.py", "main", "old = json.load(open(a.bar)) if os.path.exists(a.bar) else None"],
+["unguarded-json", "ghost/proof.py", "main", "ra, rb = json.load(open(a.before)), json.load(open(a.after))"],
+["unguarded-json", "ghost/proof.py", "main", "res = json.load(f)"],
+["unguarded-json", "ghost/proof.py", "main", "runs = [json.load(open(p)) for p in a.runs]"],
+["unguarded-json", "ghost/proof.py", "run_proof", "d = json.load(open(p))"],
+["unguarded-json", "ghost/tour.py", "_sample_runner.run", "m = json.load(fh)"]
+]

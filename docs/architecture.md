@@ -13,7 +13,7 @@ Ghost Intel is a Python package (`ghost/`, standard library only), a small Swift
 | `hooks/` | Four Claude Code hooks, wired by `hooks/hooks.json`. |
 | `launchd/` | Optional nightly run of `ghost-sleep`. |
 | `bench/` | A kit for measuring how well any guesser guesses your picks: made-up forks, file formats and a scorer. It calls no model and is not needed to use Ghost Intel. |
-| `tests/` | Python unit tests. Run everything with `bash scripts/check.sh`. |
+| `tests/` | Python unit tests. Run everything with `bash scripts/check.sh`, which starts with the lint and the type check (`scripts/static_check.py`). |
 
 ## One fork, start to finish
 

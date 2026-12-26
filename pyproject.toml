@@ -13,4 +13,4 @@ dependencies = []
 [project.urls]
 Repository = "https://github.com/vantis-x/ghost-intel"
 
-# Tool settings (ruff and others) are added here when the lint lane sets them up.
+# The lint and the type check have no settings here and nothing to install: scripts/static_check.py, standard library only.

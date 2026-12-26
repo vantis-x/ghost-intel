@@ -10,15 +10,33 @@ BIN = os.path.join(REPO, "bin")
 SCANNED = ("bin", "ghost", "window/Sources", "hooks", "skills", ".claude-plugin", "bench", "launchd", "docs", "scripts", "tests",
            "README.md", "pyproject.toml", "nightly.sh")
 NOT_SCANNED = ("LICENSE",)        # the copyright line names the author, as a license must
-# the words are joined here so this file does not hold them itself
-HOME_PATH = "/" + "Users" + "/"
-NEEDLES = (HOME_PATH, "-" + "Users" + "-", "bran" + "don", "info" + "os", "mer" + "go", "es" + "py")
+HOME_PATH = "/" + "Users" + "/"        # joined here so this file does not hold it itself
+
+
+def name_lists():
+    """The files that call themselves a private name list. A public clone has none, and then only home folders are looked for."""
+    p = subprocess.run(["git", "-C", REPO, "grep", "-l", "-z", "-I", "^# Private name list"], capture_output=True, timeout=patient(30))
+    if p.returncode > 1:
+        raise RuntimeError("git grep failed, so the private names are unknown: " + p.stderr.decode("utf-8", "replace"))
+    return [f for f in p.stdout.decode().split("\0") if f]
+
+
+def names():
+    found = []
+    for rel in name_lists():
+        with open(os.path.join(REPO, rel), encoding="utf-8") as f:
+            found += [line.strip().lower() for line in f if line.strip() and not line.startswith("#")]
+    return found
+
+
+NEEDLES = (HOME_PATH, "-" + "Users" + "-", *names())
 
 
 def tracked():
     """Every file git ships (tracked). Build output such as window/ghost is not scanned."""
     out = subprocess.run(["git", "-C", REPO, "ls-files", "-z"], capture_output=True, check=True).stdout
-    return [p for p in out.decode().split("\0") if p and p not in NOT_SCANNED and os.path.isfile(os.path.join(REPO, p))]
+    skip = (*NOT_SCANNED, *name_lists())
+    return [p for p in out.decode().split("\0") if p and p not in skip and os.path.isfile(os.path.join(REPO, p))]
 
 
 def hits(paths):

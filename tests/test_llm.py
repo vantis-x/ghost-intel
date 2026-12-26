@@ -51,6 +51,20 @@ class Base(HermeticCase):
         return llm.real_call("the system", prompt, self.cache, "t", kw.pop("must_match", r"\S"), **kw)
 
 
+class DamagedReply(Base):
+    def test_a_damaged_cached_reply_is_asked_again_and_replaced(self):
+        self.use()
+        self.assertEqual(self.ask(), "the answer")
+        (name,) = os.listdir(self.cache)
+        for body in (b"", b'{"out": "the ans', b"\x00\xff\xfe", b"[1, 2]", b"7", b"null", b'{"tag": "t"}', b'{"out": 5}', b"[" * 100000):
+            with self.subTest(body[:20]):
+                with open(os.path.join(self.cache, name), "wb") as f:
+                    f.write(body)
+                before = len(self.seen())
+                self.assertEqual([self.ask(), self.ask()], ["the answer"] * 2)
+                self.assertEqual(len(self.seen()), before + 1, "asked once more, and the new reply was kept")
+
+
 class Unset(Base):
     def capture(self, image_dir):
         got = []

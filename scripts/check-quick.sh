@@ -60,7 +60,7 @@ def walk(x):
     if isinstance(x, dict):
         for key in ("errors", "warnings"):
             for p in x.get(key) or []:
-                problems.append(p)
+                problems.append((key, p))
         for k, v in x.items():
             if k not in ("errors", "warnings", "directory", "advice"):
                 walk(v)
@@ -68,12 +68,14 @@ def walk(x):
         for v in x:
             walk(v)
 walk(d)
-other = [p for p in problems if not (p.get("path") == "bin" and "bin/ folder" in p.get("message", ""))]
+known = (("bin", "bin/ folder"), ("root", "CLAUDE.md at the plugin root is not loaded as project context"))
+other = [p for key, p in problems if key != "warnings" or not any(p.get("path") == at and says in p.get("message", "") for at, says in known)]
 findings = (d.get("directory") or {}).get("findings") or []
-print("problems: %d, allowed bin/ warning: %d, other: %d, directory findings: %d" % (len(problems), len(problems) - len(other), len(other), len(findings)))
+print("problems: %d, allowed warnings: %d, other: %d, directory findings: %d" % (len(problems), len(problems) - len(other), len(other), len(findings)))
 sys.exit(1 if other or findings or not problems else 0)'
 }
 
+step "lint and types    python3 -I scripts/static_check.py" python3 -I scripts/static_check.py
 step "window build      bash window/build.sh" bash window/build.sh
 GHOST_TEST_WINDOW_BIN="$ROOT/window/ghost" step "python tests      python3 scripts/run_tests.py --only" \
   python3 -I scripts/run_tests.py --only "$WORK/only"
@@ -87,7 +89,7 @@ if [[ "$extra" = *hooks* ]]; then
 fi
 step "bench selftest    python3 bench/selftest.py" python3 bench/selftest.py
 if command -v claude >/dev/null 2>&1; then
-  step "plugin manifest   claude plugin validate . --strict (exit 0, or exit 1 on the accepted claude.ai bin/ warning only)" validate
+  step "plugin manifest   claude plugin validate . --strict (exit 0, or exit 1 on the two accepted warnings only)" validate
 else
   echo "SKIP  plugin manifest (claude is not on PATH, so claude plugin validate cannot run)"
 fi

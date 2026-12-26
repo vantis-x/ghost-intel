@@ -17,6 +17,7 @@ import sys
 import tempfile
 
 sys.dont_write_bytecode = True
+SCORE_S = 120        # one scoring run takes under a second
 HERE = os.path.dirname(os.path.abspath(__file__))
 import draw
 import score
@@ -74,7 +75,7 @@ def run_score(folder, clicks, preds, extra=()):
            "--clicks", write_jsonl(os.path.join(folder, "clicks.jsonl"), clicks), "--out", os.path.join(folder, "out")]
     for name, rows in preds:
         cmd += ["--pred", "%s=%s" % (name, write_jsonl(os.path.join(folder, name + ".jsonl"), rows))]
-    done = subprocess.run(cmd + list(extra), capture_output=True, text=True)
+    done = subprocess.run(cmd + list(extra), capture_output=True, text=True, timeout=SCORE_S)
     text, chart = "", []
     if done.returncode == 0:
         with open(os.path.join(folder, "out", "scoreboard.txt"), encoding="utf-8") as fh:
@@ -333,7 +334,7 @@ def old_scoreboard(tmp, click, pred):
     base = [sys.executable, "-B", os.path.join(HERE, "score.py"), "--clicks", os.path.join(folder, "clicks.jsonl")]
     for what, args in (("a refused command line", ["--out", out]),
                        ("a refused command line written --out=", ["--out=" + out])):
-        done = subprocess.run(base + args, capture_output=True, text=True)      # no --pred
+        done = subprocess.run(base + args, capture_output=True, text=True, timeout=SCORE_S)      # no --pred
         check(what, done.returncode, done.stderr)
     if getattr(os, "geteuid", lambda: 1)() != 0:      # an administrator can write to a locked file
         os.chmod(board, 0o444)
@@ -367,7 +368,7 @@ def refused(folder, what, reason, clicks_text, preds, extra_args=()):
         with open(path, "w", encoding="utf-8") as fh:
             fh.write(body)
         cmd += ["--pred", spec.replace("{file}", path)]
-    done = subprocess.run(cmd + list(extra_args), capture_output=True, text=True)
+    done = subprocess.run(cmd + list(extra_args), capture_output=True, text=True, timeout=SCORE_S)
     expect(done.returncode == 2 and done.stderr.startswith("score.py:") and reason in done.stderr
            and "Traceback" not in done.stderr and "earlier run" not in done.stderr
            and not os.path.exists(out), "refuses %s" % what)

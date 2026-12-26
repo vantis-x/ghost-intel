@@ -236,8 +236,12 @@ _mem = None
 def _load():
     global _mem
     if _mem is None:
-        p = _cache_path()
-        _mem = json.load(open(p)) if os.path.exists(p) else {}
+        try:
+            with open(_cache_path()) as f:
+                got = json.load(f)
+        except (OSError, ValueError, RecursionError):        # no drawings yet, or a damaged file: draw again
+            got = None
+        _mem = {k: v for k, v in got.items() if isinstance(v, list) and len(v) == len(NAMES)} if isinstance(got, dict) else {}
     return _mem
 
 
@@ -290,7 +294,10 @@ def _render(texts):
         m = re.search(r'<pre id="__vantis">(.*?)</pre>', r.stdout, re.S)
         if not m or not m.group(1).strip():
             raise RenderError("Chrome drew the page but returned no traits")
-        out = json.loads(html.unescape(m.group(1)))
+        try:
+            out = json.loads(html.unescape(m.group(1)))
+        except ValueError:
+            raise RenderError("Chrome returned traits that could not be read")
         if len(out) != len(texts) or any("error" in o for o in out):
             raise RenderError("could not read traits: %s" % next((o["error"] for o in out if "error" in o), "wrong count"))
         return out

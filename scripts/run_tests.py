@@ -93,8 +93,8 @@ def changed_files():
         return os.environ["HARNESS_CHANGED_FILES"].splitlines()
     try:
         return subprocess.check_output(["git", "diff", "--name-only", "--no-renames", "origin/main...HEAD"],
-                                       cwd=ROOT, text=True).splitlines()
-    except (OSError, subprocess.CalledProcessError, UnicodeError):
+                                       cwd=ROOT, text=True, timeout=60).splitlines()
+    except (OSError, subprocess.SubprocessError, UnicodeError):
         return None
 
 
