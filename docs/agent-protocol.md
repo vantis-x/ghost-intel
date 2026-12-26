@@ -304,7 +304,8 @@ A feedback card may appear after the closing card returns `done`. Do not wait fo
 
 The final review: the whole page plus up to 3 sections, each framed on its section, with "Looks good, ship it" and "Keep refining".
 Answers `{"action": "done"}`, or `{"action": "refine", "section": "Taxes"}` when a section card was clicked, or `{"action": "refine"}`
-for the whole page or Keep refining; with `note` when one was typed. Only localhost addresses are opened, and a redirect that leaves
+for the whole page or Keep refining; with `note` when one was typed. With `saved: false` when the answer could not be kept (a full
+disk, a read only folder): it is still the person's answer, see `saved: false` below. Only localhost addresses are opened, and a redirect that leaves
 this machine is refused. Nothing is learned.
 ```
 ghost-fork refine --project <name> --build <build> --current <url or file> --options v1.html v2.html [v3 v4] --labels "Add: ..." "Remove: ..." [--question "..."] [--base <url>]
@@ -342,7 +343,9 @@ End your report with `line`. It says "review NOT done yet" when neither satisfie
   aside as `<name>.damaged-<time>` with every byte kept, a pick kept to be learned later. Tell the person once; the pick is still right
   to use. Each damaged file is said once, not on every card.
 - `saved: false` (lane 35): the memory folder could not be written (full disk, read only). The pick in the answer is still the
-  person's: use it. It will not be learned; `trouble` says why.
+  person's: use it. It will not be learned; `trouble` says why. The final review (`satisfied`) answers the same way: its `action`,
+  `section` and `note` are the person's, so act on them and do not show the review again for that answer. `finish` can then say
+  "review NOT done yet", because the build could not note the answer: say so in your report.
 
 ## Many terminals, one picker
 Every terminal and project shares ONE queue (`~/Library/Caches/ghost-intel/queue/`). Only one picker is on screen; the others wait,

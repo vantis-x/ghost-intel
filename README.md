@@ -278,7 +278,7 @@ A card the agent asked for opens with every option, and the pick you make reache
 
 - **The model is down**, out of usage, slow or answering nonsense. The card opens without a guess, after a short wait at most (`GHOST_GUESS_WAIT` seconds, default 8).
 - **A memory file or a log line is damaged.** It is set aside with every byte kept (as `<name>.damaged-<time>`), and the lines around a bad line are still read. A damaged memory file comes back from its last good copy when there is one: that is the copy from before the latest save, so the newest change can be missing, and a file with no good copy starts empty. Nothing that could not be read is deleted or written over.
-- **The memory folder cannot be written** (a full disk, a read only folder). The agent still gets your pick, and is told that it could not be saved, so it is not learned.
+- **The memory folder cannot be written** (a full disk, a read only folder). The agent still gets your pick, or your answer and note on the final review, and is told that it could not be saved, so it is not learned.
 
 A pick whose learning fails is kept and learned on a later ask. The answer carries one plain line about what went wrong, and the agent is told to pass it on to you once. The one thing a card cannot do without is the picker window itself: if that cannot start, or is stopped before you pick, the agent gets a plain error, tells you, and decides that one choice itself.
 

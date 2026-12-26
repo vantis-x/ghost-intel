@@ -632,6 +632,27 @@ def _quietly(state, fn, *a):
         state.notes.append("A background step was skipped (%s)." % _plain(e).rstrip("."))
 
 
+def _not_saved(state, lost, what, e):
+    """Lane 35: an answer that could not be kept still goes back to the agent. This is its one plain line: why, and what to do."""
+    if isinstance(e, OSError):
+        why, fix = (e.strerror or "the disk refused it").lower(), "to keep the next ones, free some disk space or make the memory folder writable"
+    else:
+        why = "Ghost Intel hit something it did not expect: %s" % (" ".join(str(e).split())[:160] or "no detail")
+        fix = "if it repeats, send this line to whoever looks after it"
+    state.notes.append("%s (%s). Use the %s as it is; %s." % (lost, why, what, fix))
+
+
+def _kept(state, lost, save, *a):
+    """The final review's saves: -> True when `save` wrote it. Whatever stops one (a full disk, a read only folder, a build file with
+    the wrong shape) is said in the answer's "trouble" as `lost`, never raised: the person already answered, and the window is closed."""
+    try:
+        save(*a)
+        return True
+    except Exception as e:
+        _not_saved(state, lost, "answer", e)
+        return False
+
+
 def _plain(e):
     """Lane 35: what went wrong and what to do, in words a person reads: never a Python name."""
     if isinstance(e, (ForkError, StateNameError, review_mod.ReviewError, RuntimeError)) and not isinstance(e, NotImplementedError):
@@ -1109,8 +1130,7 @@ def _take_click(win, order, get_pred, moment, row, base, paths, n, project, fork
             pass                                     # the full learn does it again, counted once
     if unsaved is not None:                          # lane 35: the person's pick still goes back to the agent, with why it was not kept
         spawner = None
-        state.notes.append("The pick was not saved, so it will not be learned (%s). Use the pick as it is; to keep the next ones, free "
-                           "some disk space or make the memory folder writable." % (unsaved.strerror or "the disk refused it").lower())
+        _not_saved(state, "The pick was not saved, so it will not be learned", "pick", unsaved)
     if spawner is not None:
         try:
             spawner(state, fork_id)
@@ -2014,9 +2034,11 @@ def satisfied(project, current, state, build, runner=None, timeout=None, base=No
     if win.get("away") or win.get("timed_out") or win.get("later"):
         # lane 19b: kept on the build (not as an answer), so "saved" is true of it and the build shows the review was put off
         entry["why"] = "later" if win.get("later") else "timed_out" if win.get("timed_out") else "away"
-        builds_mod.record_put_off(state, build, entry)
-        return {"action": "away", "check_id": fork_id, "build": build,
-                "why": "the person is away from the picker: carry on, and run satisfied again when the person is back"}
+        out = {"action": "away", "check_id": fork_id, "build": build,
+               "why": "the person is away from the picker: carry on, and run satisfied again when the person is back"}
+        if not _kept(state, "The build could not note that the review was put off", builds_mod.record_put_off, state, build, entry):
+            out["saved"] = False
+        return out
     note = learn_mod.clean_note(win.get("note"))
     pos = win.get("chosen")
     action = "done" if win.get("done") else "refine"
@@ -2025,8 +2047,10 @@ def satisfied(project, current, state, build, runner=None, timeout=None, base=No
     entry["action"] = action
     if section:
         entry["section"] = section
-    builds_mod.record_check(state, build, _noted(entry, note))
-    _record_satisfied(state, project, build, fork_id, question, win, action, section, note, shown=len(cards), selector=selector)
+    saved = (_kept(state, "The review answer was not saved, so the build does not show it and the finish line will not count it",
+                   builds_mod.record_check, state, build, _noted(entry, note))
+             and _kept(state, "The review answer is on the build, but part of its log was not saved, so counts and learning can miss it",
+                       _record_satisfied, state, project, build, fork_id, question, win, action, section, note, len(cards), selector))
     if action == "done":
         why = "the person said Looks good, ship it: the build is done and approved to ship"
     elif section:
@@ -2039,6 +2063,8 @@ def satisfied(project, current, state, build, runner=None, timeout=None, base=No
     if section:
         out["section"] = section
         out["section_selector"] = selector
+    if not saved:
+        out["saved"] = False
     return _noted(out, note)
 
 

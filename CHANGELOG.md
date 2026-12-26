@@ -45,6 +45,7 @@ First public version. Early, tested by its author.
 - After you open a page from a card, the strip the card steps aside to never covers the top left of the browser window, where the page starts. When the usual spot at the bottom edge would (a browser window low on the screen), the strip takes the other side or the top edge.
 - A saved model reply or a saved drawing that is damaged on disk (cut in half, empty, not JSON) no longer stops the card. It counts as missing: it is made again and saved again.
 - When a card is put away, a helper program the window started that is still running can no longer hold up the answer. Ghost Intel waits one second for it, then goes on.
+- The final review no longer loses your answer when the memory folder cannot be written (a full disk, a read only folder). The agent used to get an error with no note. Now it gets your answer, the section you clicked and your note, with `saved: false` and one plain line (`trouble`) that says what could not be kept. "Decide later" on that card comes back the same way.
 
 ### Security
 
