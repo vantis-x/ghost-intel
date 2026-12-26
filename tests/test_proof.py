@@ -9,7 +9,7 @@ model is behind it:
   4. the gate does not re-run when the learning files are unchanged, and fails when the frozen answer key changed
   5. the replay works on a temp copy (the source state is never written) and each pick is predicted from the memory BEFORE it
 """
-import hashlib, io, json, os, re, shutil, unittest
+import hashlib, io, json, os, re, shutil, subprocess, sys, unittest
 from unittest import mock
 
 from tests.support import Base, HermeticCase
@@ -141,6 +141,27 @@ class TestBarAndNoise(unittest.TestCase):
     def test_noise_needs_three_runs(self):
         with self.assertRaises(ValueError):
             proof.noise([self.T, self.T])
+
+
+class TestDefaultKey(HermeticCase):
+    """Where the answer key is looked for. Read at import, so each case is a fresh Python."""
+
+    def default_key(self, value):
+        env = {k: v for k, v in os.environ.items() if k != "GHOST_PROOF_KEY"}
+        env["HOME"] = self.tmp
+        if value is not None:
+            env["GHOST_PROOF_KEY"] = value
+        return subprocess.check_output([sys.executable, "-c", "from ghost import proof; print(proof.DEFAULT_KEY)"],
+                                       cwd=proof.REPO, env=env, text=True).strip()
+
+    def test_the_default_is_under_the_users_own_home(self):
+        new = os.path.join(self.tmp, ".vantis", "proof", "answer-key.json")
+        self.assertEqual(self.default_key(None), new)
+        self.assertEqual(self.default_key(""), new)
+
+    def test_the_variable_wins(self):
+        self.assertEqual(self.default_key("/elsewhere/key.json"), "/elsewhere/key.json")
+        self.assertEqual(self.default_key("~/key.json"), os.path.join(self.tmp, "key.json"))
 
 
 class TestGateSkipsAndRefuses(HermeticCase):

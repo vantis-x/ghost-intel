@@ -37,8 +37,7 @@ from .state import State
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PROOF_DIR = os.path.join(REPO, "proof")
 BAR = os.path.join(PROOF_DIR, "bar.json")
-DEFAULT_KEY = os.path.expanduser(os.environ.get(
-    "GHOST_PROOF_KEY", "~/Desktop/claude-workspace/handoffs/overnight-2026-12-14/answer-key/answer-key.json"))
+DEFAULT_KEY = os.path.expanduser(os.environ.get("GHOST_PROOF_KEY") or "~/.vantis/proof/answer-key.json")
 CACHE = os.path.join(os.path.expanduser("~/Library/Caches/ghost-intel"), "proof")
 GATED = ("coverage_pct", "taste_pct", "check_pct", "retention_pct")
 CHECK_CARDS = ("loopback", "satisfied")
