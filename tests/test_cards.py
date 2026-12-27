@@ -12,7 +12,7 @@ never a real window on screen.
 import contextlib, io, json, os, subprocess, sys, time, unittest
 from unittest import mock
 
-from tests.support import REPO, Base, HermeticCase, click_at, page, patient, patient_list
+from tests.support import REPO, Base, HeldPicker, HermeticCase, click_at, page, patient, patient_list
 from ghost import cards, fork, gate
 
 ROBOT = os.path.join(REPO, "scripts", "robot-picker.py")
@@ -413,7 +413,7 @@ class TestOldForks(CardBase):
         self.assertEqual((code, json.loads(buf.getvalue())), (1, {"action": "error", "error": "bad command line (see docs/agent-protocol.md)"}))
 
 
-class LiveQueue:
+class LiveQueue(HeldPicker):
     """Shared setup for the tests that run real ghost-fork processes with the robot picker as the window (mixed into a HermeticCase)."""
 
     def setUp(self):
@@ -429,7 +429,7 @@ class LiveQueue:
         self.env.update(HOME=os.path.join(self.tmp, "home"), TMPDIR=self.tmp, PYTHONPATH=stub, WARMER_CHROME="/usr/bin/false",
                         PYTHONDONTWRITEBYTECODE="1", GHOST_SHOW_CMD="%s %s show" % (sys.executable, ROBOT),
                         GHOST_STATE=os.path.join(self.tmp, "ghost_state"), GHOST_ROBOT_LOG=self.log, GHOST_ROBOT_OPENS=self.opens,
-                        GHOST_AWAY="60", GHOST_ROBOT_DELAY=patient_list("2,0.3,0"), GHOST_ROBOT_PICK="1,0,1")
+                        GHOST_AWAY="60", GHOST_ROBOT_DELAY=patient_list("0,0.3,0"), GHOST_ROBOT_PICK="1,0,1")
         self.work = os.path.join(self.tmp, "work")
         os.makedirs(self.work)
         for i, name in enumerate(("a.html", "b.html")):
@@ -448,6 +448,21 @@ class LiveQueue:
         p = subprocess.Popen([os.path.join(REPO, "bin", "ghost-fork"), "ask"] + list(argv), cwd=self.work, env=self.env,
                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         self.procs.append(p)
+        return p
+
+    def first(self, *argv):
+        """Start the card the others will wait behind. Its picker stays open, the robot person at it, until let_go()."""
+        self.hold_picker()
+        p = self.start(*argv)
+        self.assertTrue(self.wait_for(lambda: self.opened() == 1), "the first card never opened")
+        return p
+
+    def arrive(self, *argv):
+        """Start an ask and wait until its own ticket is in the queue, so arrival order is the order of these calls."""
+        p = self.start(*argv)
+        self.assertTrue(self.wait_for(lambda: self.in_queue(p) or p.poll() is not None) and self.in_queue(p),
+                        "this ask never waited in the queue: the card ahead of it has to be open when it arrives. Start that one "
+                        "with self.first() and call self.let_go() only after this ask has arrived, never a think time: %s" % (argv,))
         return p
 
     def opened(self):
@@ -471,11 +486,10 @@ class TestQueue(LiveQueue, HermeticCase):
     """5. one queue: a card and a taste fork from two terminals, real ghost-fork processes, the robot picker as the window."""
 
     def test_a_card_and_a_taste_fork_are_answered_in_arrival_order(self):
-        a = self.start("--card", "ship", "--project", "shop", "--question", "Fix the signup button")
-        self.assertTrue(self.wait_for(lambda: self.opened() == 1), "the first card never opened")
-        b = self.start("--project", "docs", "--question", "what the empty list looks like", "--options", "a.html", "b.html")
-        time.sleep(patient(0.5))
-        c = self.start("--card", "approve", "--project", "docs", "--question", "Run the backup")
+        a = self.first("--card", "ship", "--project", "shop", "--question", "Fix the signup button")
+        b = self.arrive("--project", "docs", "--question", "what the empty list looks like", "--options", "a.html", "b.html")
+        c = self.arrive("--card", "approve", "--project", "docs", "--question", "Run the backup")
+        self.let_go()
         outs = []
         for p in (a, b, c):
             out, err = p.communicate(timeout=patient(90))
@@ -623,11 +637,10 @@ class TestUpNextLive(LiveQueue, HermeticCase):
 
     def test_a_card_lists_the_card_waiting_behind_it(self):
         # the queue line is taken when a window opens: b opens after a, by then c is waiting behind it
-        a = self.start("--card", "ship", "--project", "shop", "--question", "Fix the signup button", "--agent", "Claude Code")
-        self.assertTrue(self.wait_for(lambda: self.opened() == 1), "the first card never opened")
-        b = self.start("--card", "rename", "--project", "docs", "--question", "In the nav", "--old", "Guides", "--new", "Learn")
-        time.sleep(patient(0.5))
-        c = self.start("--card", "approve", "--project", "plotline", "--question", "Run the backup", "--agent", "Codex")
+        a = self.first("--card", "ship", "--project", "shop", "--question", "Fix the signup button", "--agent", "Claude Code")
+        b = self.arrive("--card", "rename", "--project", "docs", "--question", "In the nav", "--old", "Guides", "--new", "Learn")
+        c = self.arrive("--card", "approve", "--project", "plotline", "--question", "Run the backup", "--agent", "Codex")
+        self.let_go()
         for p in (a, b, c):
             out, err = p.communicate(timeout=patient(90))
             self.assertEqual(p.returncode, 0, err)
@@ -640,6 +653,23 @@ class TestUpNextLive(LiveQueue, HermeticCase):
         self.assertEqual((item["title"], item["agent"], item["project"], item["size"]), ("Run the backup", "Codex", "plotline", "S"))
         self.assertIsInstance(item["wait_s"], int)
         self.assertEqual(rows[2]["queue"]["items"], [])
+
+
+class TestSlowStartBehindACard(LiveQueue, HermeticCase):
+    """Nightly 2026-12-27: on a busy Mac the second ask can take longer to start than any think time the first card's person has.
+    The two tests above still hold then, because the first card stays open until the asks behind it have arrived."""
+
+    def start(self, *argv):
+        from ghost import window
+        if len(self.procs) == 1:                                     # the second ask is slow to start
+            gone = self.wait_for(lambda: not window.picker_busy(), 3)
+            self.assertFalse(gone, "the first card closed on a timer before the ask behind it could arrive: start it with self.first() "
+                             "and let it answer with self.let_go() only after self.arrive() returned for every ask behind it")
+        return super().start(*argv)
+
+    test_arrival_order_survives_a_slow_second_start = TestQueue.test_a_card_and_a_taste_fork_are_answered_in_arrival_order
+    test_up_next_survives_a_slow_second_start = TestUpNextLive.test_a_card_lists_the_card_waiting_behind_it
+
 
 if __name__ == "__main__":
     unittest.main()

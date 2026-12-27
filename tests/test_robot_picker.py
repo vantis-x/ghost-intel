@@ -51,6 +51,36 @@ class TestRobotPicker(unittest.TestCase):
             seen = json.loads(f.readlines()[-1])["since_start_s"]
         self.assertTrue(29 <= seen <= 40, seen)
 
+    def test_a_hold_file_keeps_the_robot_at_the_picker_until_it_is_gone(self):
+        import time
+        hold, touch = os.path.join(self.tmp, "hold"), os.path.join(self.tmp, "touch")
+        for nothing_to_wait_for in ("", hold):                # unset or a file that is not there: it answers as always
+            self.assertEqual(self.run_picker(GHOST_ROBOT_HOLD=nothing_to_wait_for)["chosen"], 0)
+        with open(hold, "w"):
+            pass
+        e = {k: v for k, v in os.environ.items() if not k.startswith("GHOST_ROBOT")}
+        e.update(GHOST_ROBOT_HOLD=hold, GHOST_ROBOT_PICK="1")
+        p = subprocess.Popen([sys.executable, PICKER, "show", "--moment", self.moment, "--touch", touch], env=e, stdout=subprocess.PIPE,
+                             stderr=subprocess.PIPE, text=True)
+        self.addCleanup(lambda: p.poll() is None and p.kill())
+
+        def moved_since(t):
+            deadline = time.monotonic() + patient(20)
+            while time.monotonic() < deadline and p.poll() is None:
+                if os.path.exists(touch) and os.stat(touch).st_mtime > t:
+                    return True
+                time.sleep(0.02)
+            return False
+        why = ("the robot did not stay at the picker while its GHOST_ROBOT_HOLD file was there: scripts/robot-picker.py must touch "
+               "the --touch file and not answer until that file is gone")
+        self.assertTrue(moved_since(0), why)
+        os.utime(touch, (1, 1))                                # an old touch: only a robot still at the picker makes it new again
+        self.assertTrue(moved_since(1), why)
+        self.assertIsNone(p.poll(), why)
+        os.unlink(hold)
+        out, err = p.communicate(timeout=patient(30))
+        self.assertEqual((p.returncode, json.loads(out)["chosen"]), (0, 1), err)
+
     def test_no_log_env_means_no_file(self):
         e = {k: v for k, v in os.environ.items() if not k.startswith("GHOST_ROBOT")}
         p = subprocess.run([sys.executable, PICKER, "--moment", self.moment], env=e, capture_output=True, text=True, timeout=patient(30))

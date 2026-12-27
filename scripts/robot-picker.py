@@ -22,6 +22,9 @@ It never opens a window and never touches your Ghost Intel memory: it only answe
   GHOST_ROBOT_TYPE   a note to type: while it waits (GHOST_ROBOT_DELAY) the robot "types" it, touching the --touch file every
                      quarter second the way the real window does on every key press and while its note field is open, then
                      answers with that note. Rehearses a person who takes long over a note without moving the mouse.
+  GHOST_ROBOT_HOLD   a file. While it exists the robot stays at the picker: it touches the --touch file like a moving mouse and
+                     does not answer. Its think time (GHOST_ROBOT_DELAY) starts when the file is gone. Lets a test keep one
+                     picker open until other asks are waiting behind it, however slowly the machine starts them.
 The log row also carries the picker's queue line (how many more were waiting, the next projects) and when it opened and closed.
 """
 import json, os, re, sys, time
@@ -35,6 +38,13 @@ def title_of(html):
         if m:
             return re.sub(r"<[^>]+>", "", m.group(1)).strip()[:80]
     return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html)).strip()[:60]
+
+
+def touched(path):
+    """A sign of life on the picker (a key press, the mouse): the away clock starts again."""
+    with open(path, "a"):
+        pass
+    os.utime(path, None)
 
 
 def guess_card(moment, same):
@@ -81,12 +91,15 @@ def main(argv):
         wait = 0.0
     typed = (os.environ.get("GHOST_ROBOT_TYPE") or "").strip()
     touch = args[args.index("--touch") + 1] if "--touch" in args and args.index("--touch") + 1 < len(args) else None
+    hold = os.environ.get("GHOST_ROBOT_HOLD")
+    while hold and os.path.exists(hold):
+        if touch:
+            touched(touch)                            # the person is at the picker, not ready to answer yet
+        time.sleep(0.05)
     end = time.time() + wait
     while time.time() < end:
         if typed and touch:
-            with open(touch, "a"):
-                pass
-            os.utime(touch, None)                     # a key press: the person is here
+            touched(touch)                            # a key press: the person is here
         time.sleep(min(0.25, max(0.0, end - time.time())))
     if want in ("other", "guess"):
         want = str(guess_card(moment, want == "guess"))

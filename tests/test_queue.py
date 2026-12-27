@@ -11,7 +11,7 @@ window, a fake model: never a real window on screen.
 """
 import json, os, re, signal, subprocess, sys, time, unittest
 
-from tests.support import REPO, HermeticCase, page, patient, patient_list
+from tests.support import REPO, HeldPicker, HermeticCase, page, patient, patient_list
 from ghost import fork, window
 from ghost.state import State
 
@@ -21,7 +21,7 @@ ROBOT = os.path.join(REPO, "scripts", "robot-picker.py")
 TICKET = re.compile(r"^\d{12}\.json$")
 
 
-class QueueCase(HermeticCase):
+class QueueCase(HeldPicker, HermeticCase):
     def setUp(self):
         super().setUp()
         self.tmp = os.path.realpath(self.tmp)
@@ -98,10 +98,28 @@ class QueueCase(HermeticCase):
         with open(self.log) as f:
             return [json.loads(l) for l in f if l.strip()]
 
-    def arrive(self, project, question, waiting):
-        """Start an ask and wait until it is really in the queue (its ticket is there), so arrival order is the order of these calls."""
+    def first(self, project, question):
+        """Start the ask the others will wait behind. Its picker stays open, the robot person at it, until go()."""
+        self.hold_picker()
         p = self.start(project, question)
-        self.assertTrue(self.wait_for(lambda: len(self.queue()) >= waiting), "ask %s never reached the queue" % question)
+        self.assertTrue(self.wait_for(lambda: self.opened() == 1), "the first picker never opened: read the ask's own error with "
+                        "self.finish(p), and check GHOST_SHOW_CMD still points at scripts/robot-picker.py")
+        self._held = (p, time.monotonic())
+        return p
+
+    def go(self):
+        """The person at the first picker is free to answer, or to walk away: its think time and the away clock start now."""
+        p, since = self._held
+        p.t0 += time.monotonic() - since                 # the time this test held the picker is not the agent waiting on the person
+        self.let_go()
+
+    def arrive(self, project, question, waiting):
+        """Start an ask and wait until it is really in the queue (its own ticket is there), so arrival order is the order of these calls."""
+        p = self.start(project, question)
+        here = lambda: self.in_queue(p) and len(self.queue()) >= waiting
+        self.assertTrue(self.wait_for(lambda: here() or p.poll() is not None) and here(),
+                        "ask %s never waited in the queue: the picker ahead of it has to be open when it arrives. Start that one "
+                        "with self.first() and call self.go() only after this ask has arrived, never a think time" % question)
         return p
 
     def assert_one_at_a_time(self, rows):
@@ -112,10 +130,10 @@ class QueueCase(HermeticCase):
 
 class TestOrder(QueueCase):
     def test_1_four_agents_two_projects_answered_in_arrival_order_one_picker_at_a_time(self):
-        self.env["GHOST_ROBOT_DELAY"] = patient_list("4,0.3")
-        first = self.start("shop", "shop 1")
-        self.assertTrue(self.wait_for(lambda: self.opened() == 1))
+        self.env["GHOST_ROBOT_DELAY"] = patient_list("0.3")
+        first = self.first("shop", "shop 1")
         rest = [self.arrive("shop", "shop 2", 1), self.arrive("blog", "blog 1", 2), self.arrive("blog", "blog 2", 3)]
+        self.go()
         outs = [self.finish(p) for p in [first] + rest]
         for code, out in outs:
             self.assertEqual(code, 0, out)
@@ -128,10 +146,10 @@ class TestOrder(QueueCase):
         self.assertEqual(self.queue(), [])
 
     def test_2_and_5_project_name_waiting_count_next_names_and_batching(self):
-        self.env["GHOST_ROBOT_DELAY"] = patient_list("4,0.3")
-        first = self.start("shop", "shop 1")
-        self.assertTrue(self.wait_for(lambda: self.opened() == 1))
+        self.env["GHOST_ROBOT_DELAY"] = patient_list("0.3")
+        first = self.first("shop", "shop 1")
         rest = [self.arrive("blog", "blog 1", 1), self.arrive("shop", "shop 2", 2), self.arrive("docs", "docs 1", 3)]
+        self.go()
         for p in [first] + rest:
             code, out = self.finish(p)
             self.assertEqual((code, out["action"]), (0, "asked"), out)
@@ -145,10 +163,10 @@ class TestOrder(QueueCase):
         self.assert_one_at_a_time(rows)
 
     def test_5_batching_stops_after_three_in_a_row_when_another_project_waits(self):
-        self.env["GHOST_ROBOT_DELAY"] = patient_list("5,0.2")
-        first = self.start("shop", "shop 1")
-        self.assertTrue(self.wait_for(lambda: self.opened() == 1))
+        self.env["GHOST_ROBOT_DELAY"] = patient_list("0.2")
+        first = self.first("shop", "shop 1")
         rest = [self.arrive("blog", "blog 1", 1)] + [self.arrive("shop", "shop %d" % i, i) for i in (2, 3, 4)]
+        self.go()
         for p in [first] + rest:
             self.assertEqual(self.finish(p)[1]["action"], "asked")
         self.assertEqual([r["question"] for r in self.rows()], ["shop 1", "shop 2", "shop 3", "blog 1", "shop 4"])
@@ -159,9 +177,9 @@ class TestOrder(QueueCase):
 class TestAway(QueueCase):
     def test_3_away_answers_at_once_with_an_unsure_guess_and_the_later_pick_comes_back_as_a_change(self):
         self.env.update(GHOST_AWAY="%g" % patient(1.5), GHOST_ROBOT_DELAY=patient_list("30,30,0"), GHOST_ROBOT_PICK="0,0,other,guess")   # one late pick differs from the guess, one keeps it
-        a = self.start("shop", "shop 1")
-        self.assertTrue(self.wait_for(lambda: self.opened() == 1))
+        a = self.first("shop", "shop 1")
         b = self.arrive("blog", "blog 1", 1)
+        self.go()                                            # the person walks away with both asks in
         outs = {}
         for p, name in ((a, "shop"), (b, "blog")):
             code, out = self.finish(p)
@@ -260,9 +278,9 @@ class TestAway(QueueCase):
 
     def test_a_later_ask_never_jumps_an_agent_that_is_waiting(self):
         self.env.update(GHOST_LATER_REST="0", GHOST_ROBOT_PICK="later,0", GHOST_ROBOT_DELAY=patient_list("0.6,0.6"))
-        a = self.start("shop", "shop 1")
-        self.assertTrue(self.wait_for(lambda: self.opened() == 1))
+        a = self.first("shop", "shop 1")
         b = self.arrive("blog", "blog 1", 1)
+        self.go()
         self.assertEqual(self.finish(a)[1]["action"], "away")
         self.assertEqual(self.finish(b)[1]["action"], "asked")
         self.assertTrue(self.wait_for(lambda: not self._later_jobs(), 30))
@@ -271,25 +289,22 @@ class TestAway(QueueCase):
 
 class TestCleanExits(QueueCase):
     def test_6_a_killed_waiting_agent_leaves_the_queue(self):
-        self.env["GHOST_ROBOT_DELAY"] = patient_list("1.2,0")
-        a = self.start("shop", "shop 1")
-        self.assertTrue(self.wait_for(lambda: self.opened() == 1))
+        a = self.first("shop", "shop 1")
         b = self.arrive("blog", "blog 1", 1)
         b.send_signal(signal.SIGKILL)
         b.wait()
         c = self.arrive("docs", "docs 1", 1)
+        self.go()
         self.assertEqual(self.finish(a)[1]["action"], "asked")
         self.assertEqual(self.finish(c)[1]["action"], "asked")
         self.assertEqual([r["question"] for r in self.rows()], ["shop 1", "docs 1"])
         self.assertEqual(self.queue(), [])
 
     def test_6_a_crashed_picker_frees_the_next_one(self):
-        # the picker crashes after 1.2 s: the second ask takes about 0.4 s to reach the queue (measured 2026-12-13), and 0.5 s lost
-        # that race on a loaded machine (full check, 297 s run). 1.2 s is the same window the killed-agent test above uses.
-        self.env.update(GHOST_ROBOT_PICK="crash,0", GHOST_ROBOT_DELAY=patient_list("1.2,0"))
-        a = self.start("shop", "shop 1")
-        self.assertTrue(self.wait_for(lambda: self.opened() == 1))
+        self.env["GHOST_ROBOT_PICK"] = "crash,0"
+        a = self.first("shop", "shop 1")
         b = self.arrive("blog", "blog 1", 1)
+        self.go()                                            # the picker crashes with the second ask waiting behind it
         code, out = self.finish(a)
         self.assertEqual((code, out["action"]), (1, "error"))
         self.assertIn("window failed", out["error"])

@@ -80,6 +80,40 @@ class HermeticCase(unittest.TestCase):
         self.addCleanup(patch.stop)
 
 
+class HeldPicker:
+    """For tests that run real ghost-fork processes with the robot picker as the window (they set self.env and self.tmp). A test that
+    needs asks waiting behind an open picker holds that picker open until every one of them is in the queue, then lets go. A think
+    time is not enough: on a busy Mac an ask can take longer to start than any fixed time, find no picker up, and never wait."""
+
+    def hold_picker(self):
+        """Call before starting the ask whose picker must stay open. Every picker opened from now to let_go() stays open."""
+        self._hold = os.path.join(self.tmp, "robot.hold")
+        with open(self._hold, "w"):
+            pass
+        self.env["GHOST_ROBOT_HOLD"] = self._hold
+        self.addCleanup(self.let_go)                  # a failed test never leaves a robot holding
+
+    def let_go(self):
+        if os.path.exists(self._hold):
+            os.unlink(self._hold)
+
+    def in_queue(self, p):
+        """Is the ask running as process p waiting in the queue: a whole ticket that is its own? A ticket file by itself proves
+        nothing: it can be another ask's, a killed ask's that nobody cleared yet, or half written."""
+        d = os.path.join(self.env["HOME"], "Library", "Caches", "ghost-intel", "queue")
+        for name in os.listdir(d) if os.path.isdir(d) else []:
+            if not re.match(r"\d{12}\.json$", name):
+                continue
+            try:
+                with open(os.path.join(d, name), encoding="utf-8") as f:
+                    ticket = json.load(f)
+            except (OSError, ValueError):
+                continue
+            if isinstance(ticket, dict) and ticket.get("pid") == p.pid:
+                return True
+        return False
+
+
 # ---- the fake model, the fake picture-drawer, the base test
 def page(divs):
     """an option whose 'density' is just how many boxes it has"""
