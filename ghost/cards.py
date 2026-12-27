@@ -38,6 +38,9 @@ KINDS = {
 PAGE_KINDS = ("taste", "satisfied", "refine", "show")  # their choices are options (pages, pictures, text), drawn in the large window
 WORD_KINDS = tuple(k for k in KINDS if k not in PAGE_KINDS)
 ASK_KINDS = tuple(k for k in KINDS if k not in ("satisfied", "refine", "show"))     # what `ask --card` takes; the others have their own commands
+# The card for a risky step (delete, migrate, send, pay): only the person's own click answers it. The brain never answers it
+# alone, and an away or Decide later answer carries no guess (a guessed "Approve" reads as a yes nobody gave).
+OWN_ANSWER_KINDS = ("approve",)
 SIZES = {"small": 476, "medium": 1240, "large": 2780}     # window width in points; a smaller screen gets a narrower window
 MODEL = "model"                                          # the assign choice that hands the job to an agent, not a person
 TEMPLATE = os.path.join(REPO, "window", "card.html")
@@ -287,6 +290,8 @@ def window_card(card, order, guess=None, sure=None, pages=None, away=90, meter=N
     """The card block of the window's moment: what to draw and which key answers what. order = the options in screen order (fixed for a
     word card). guess / sure = the brain's guess (an option number) when it is known before the window opens."""
     kind = card["kind"]
+    if kind in OWN_ANSWER_KINDS:
+        guess = sure = None
     if kind in PAGE_KINDS:
         names = card.get("names") or []
         labels = [names[i] if i < len(names) else "" for i in order]     # never "Option N": a name that could disagree with the number
@@ -318,6 +323,8 @@ def window_card(card, order, guess=None, sure=None, pages=None, away=90, meter=N
            "agent": card.get("agent") or "", "project": card.get("project") or "", "choices": choices, "action": action, "keys": keys,
            "guess": order.index(guess) if isinstance(guess, int) and guess in order else None,
            "sure": sure if isinstance(sure, int) else None, "away": int(away), "details": card.get("details") or {}}
+    if kind in OWN_ANSWER_KINDS:
+        out["waits"] = True                           # the countdown line says it waits for the person, never "Then I go with ..."
     if pages is not None:
         out["pages"] = pages
         from . import see as see_mod                  # lane 22c: reads what the card check read (ghost/cardcheck.py); draws nothing here

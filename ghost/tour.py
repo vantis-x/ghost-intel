@@ -128,7 +128,7 @@ def _status(state, fork_id, dial):
     learned = the sheet holds a dial reading with THIS answer's id: on the card's own dial, or for a taste pick on any taste dial.
     A click only saved for a later learn (pending/) is not learned yet, and says no (lane 19b)."""
     rows = [r for r in state.read_jsonl(fork.FORKS) if r.get("fork_id") == fork_id and r.get("event") == "fork"]
-    put_off = any(isinstance(c, dict) and c.get("check_id") == fork_id for c in builds_mod.load(state, BUILD).get("put_off") or [])
+    put_off = any(isinstance(c, dict) and c.get("check_id") == fork_id for c in builds_mod.load(state, BUILD, PROJECT).get("put_off") or [])
     saved = bool(rows) or bool(state.read_json(fork._later_rel(fork_id), None)) or put_off
     dials = state.read_json("sheet.json", {}).get("dials") or {}
     moved = {name for name, obs in dials.items() if any(isinstance(o, dict) and o.get("id") == fork_id for o in obs or [])}

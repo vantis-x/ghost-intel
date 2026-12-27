@@ -62,7 +62,8 @@ st="${GHOST_STATE:-}"
 [ -n "$st" ] || st="$HOME/.vantis/ghost_state"
 case "$st" in "~"/*) st="$HOME/${st#"~/"}" ;; esac
 safe="$(printf '%s' "$name" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9_-')"
-[ -n "$safe" ] || safe=unknown
+# a name with no a-z letter or digit has a key only ghost/memory.py makes (safe_name): no seed record is looked up for it here
+case "$safe" in *[a-z0-9]*) ;; *) safe="" ;; esac
 autoseed
 
 if [ -n "$name" ] && [ -x "$home/bin/ghost-page" ]; then

@@ -405,6 +405,7 @@ function meta() {
 }
 function more() { return QUEUE.waiting > 0 ? `<span class="lab" data-more style="margin-left:auto">${QUEUE.waiting} more</span>` : ""; }
 function guessLine() {
+  if (C.waits) return `<div class="guess"><span data-waits>Then it waits for your answer</span></div>`;
   const g = C.guess != null && C.choices[C.guess] ? `<em>${esc(SAY(C.guess))}</em>` : "my best guess";
   const s = C.sure != null ? `<span>${C.sure}% sure</span>` : "";
   return `<div class="guess"><span>Then I go with ${g}</span>${s}</div>`;

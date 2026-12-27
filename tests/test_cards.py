@@ -509,15 +509,26 @@ class TestReviewFindings(CardBase):
 
     def test_a_card_answered_later_names_the_guess_even_with_no_prediction(self):
         self.assertEqual(fork._guess(None, None, 2)[0], 0)        # no prediction: the guess is the first choice, never None
-        _, out, win = self.run_cli("--card", "approve", "--project", "shop", "--question", "Run the backup",
-                                   answer={"chosen": None, "none": False, "later": True})
+        _, out, win = self.run_cli("--card", "rename", "--project", "shop", "--question", "Rename the page",
+                                   answer={"chosen": None, "none": False, "later": True})     # not approve: that card has no guess
         self.assertEqual(out["action"], "away")
         self.assertEqual(fork.run_later(self.state, out["fork_id"], runner=lambda p, t: click_at(0, cards=2)), "picked")
         res = fork.later_status(self.state, [out["fork_id"]])["picks"][0]
-        self.assertEqual((res["card"], res["pick"]), ("approve", "Hold off"))
-        self.assertIn(res["guess_pick"], ("Hold off", "Approve"))
+        self.assertEqual((res["card"], res["pick"]), ("rename", "Keep it"))
+        self.assertIn(res["guess_pick"], ("Keep it", "Rename it"))
         job_rel = fork._later_rel(out["fork_id"])
         self.assertIsNone(self.state.read_json(job_rel, None))    # the job is done and gone
+
+    def test_an_approve_card_answered_later_was_never_guessed(self):
+        _, out, win = self.run_cli("--card", "approve", "--project", "shop", "--question", "Run the backup",
+                                   answer={"chosen": None, "none": False, "later": True})
+        self.assertEqual((out["action"], out["pick"], out["chosen"], out["guess_from"]), ("away", None, None, None))
+        self.assertIn("do not do this step until the person answers", out["why"])
+        self.assertEqual(fork.run_later(self.state, out["fork_id"], runner=lambda p, t: click_at(1, cards=2)), "picked")
+        res = fork.later_status(self.state, [out["fork_id"]])["picks"][0]
+        self.assertEqual((res["card"], res["pick"], res["guess_pick"], res["change"]), ("approve", "Approve", None, True))
+        self.assertIn("nobody guessed for the person", res["why"])
+        self.assertIsNone(self.state.read_json(fork._later_rel(out["fork_id"]), None))
 
 
 class TestReviewCard(CardBase):

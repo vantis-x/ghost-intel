@@ -10,9 +10,10 @@ skips what the intent page already settles, and ends with refine rounds on the r
   record_round / rounds / finish                              the refine rounds and the finish line
   ended_line(rows)                                            lane 20c: how the finished thing was, in plain words from its picks and notes
 
-A build record lives at <state>/builds/<safe build name>.json. Nothing here calls a model or changes what is learned.
+A build record lives at <state>/builds/<safe build name>.json, and belongs to ONE project: a second project's build of the same
+name is <safe build name>@<project key>.json (_rel). Nothing here calls a model or changes what is learned.
 """
-import json, os, re, time
+import hashlib, json, os, re, time
 
 from ghost import memory
 
@@ -58,17 +59,133 @@ def safe(name):
     return s
 
 
-def _rel(build):
+ENTRIES = ("rounds", "checks", "pending", "put_off", "loops")     # the lists of a record that hold one answer or one shown card each
+KEY_MAX = 80                                                      # a project key longer than this is cut for the file name (_rel)
+
+
+def _named(x):
+    return x if isinstance(x, str) and x.strip() else None
+
+
+def _same(a, b):
+    return memory.safe_name(a) == memory.safe_name(b)
+
+
+def _fork_projects(rows):
+    return {r["fork_id"]: r["project"] for r in rows if isinstance(r.get("fork_id"), str) and _named(r.get("project"))}
+
+
+def _from(entry, forks):
+    """The project one entry of a record came from: its own mark, else the project of the card that made it. None = it does not say."""
+    if not isinstance(entry, dict):
+        return None
+    card = entry.get("fork_id") or entry.get("check_id")
+    return _named(entry.get("project")) or (forks.get(card) if isinstance(card, str) else None)
+
+
+_FORKS = {}                                                       # the newest fork log read by _forks: {its path: (its stamp, the map)}
+
+
+def _forks(state):
+    """fork id -> project, from the fork log. Read again only when the log changed: every load of a record asks."""
+    path = state.path("forks.jsonl")
+    try:
+        st = os.stat(path)
+    except OSError:
+        return {}
+    stamp = (st.st_mtime_ns, st.st_size, st.st_ino)
+    if (_FORKS.get(path) or (None,))[0] != stamp:
+        _FORKS.clear()
+        _FORKS[path] = (stamp, _fork_projects(state.read_jsonl("forks.jsonl")))
+    return _FORKS[path][1]
+
+
+def _marked(state, rec):
+    """Every entry of a record with the project that made it (None = it does not say), list by list."""
+    lists = {k: rec[k] for k in ENTRIES if isinstance(rec.get(k), list)} if isinstance(rec, dict) else {}
+    bare = any(not (isinstance(e, dict) and _named(e.get("project"))) for v in lists.values() for e in v)
+    forks = _forks(state) if bare else {}
+    return {k: [(e, _from(e, forks)) for e in v] for k, v in lists.items()}
+
+
+def _holder(state, rec):
+    """Whose build the record at the plain name is: the project it names; else (a record no plan ever named) the project its
+    answers came from, read from the fork log. None = nobody's yet: the first project to write it holds it."""
+    if _named(rec.get("project")):
+        return rec["project"]
+    return next((p for v in _marked(state, rec).values() for _, p in v if p), None)
+
+
+def _pick(state, rec, keep):
+    """The lists of a record, each cut to the entries whose project (None = the entry does not say) passes keep. A build saved while
+    one name was one file for every project can hold two projects' rounds: this is how each gets only its own."""
+    return {k: [e for e, p in v if keep(p)] for k, v in _marked(state, rec).items()}
+
+
+def _rel(state, build, project=None):
+    """This project's record of this build: the plain name while this project holds it (every older record is there, so it still
+    opens), else its own file ("@" is in no build or project key). project None = the plain name, whoever holds it."""
+    plain = "builds/%s.json" % safe(build)
+    if project is None:
+        return plain
+    who = memory.safe_name(project)
+    if len(who) > KEY_MAX:
+        who = "%s~%s" % (who[:KEY_MAX - 25], hashlib.sha256(who.encode()).hexdigest()[:24])
+    own = "builds/%s@%s.json" % (safe(build), who)
+    if any(os.path.lexists(state.path(own + end)) for end in ("", ".prev")):
+        return own
+    rec = state.read_json(plain, None)
+    holder = _holder(state, rec) if rec else None
+    return plain if holder is None or _same(holder, project) else own
+
+
+def _plain(build):
     return "builds/%s.json" % safe(build)
 
 
-def load(state, build):
-    return state.read_json(_rel(build), None) or {"build": build, "rounds": [], "checks": []}
+def load(state, build, project=None):
+    """This project's record of this build. Rounds and answers another project left in an older shared record are never in it, and
+    this project's own ones there still count while it has no file of its own."""
+    rel, new = _rel(state, build, project), {"build": build, "rounds": [], "checks": []}
+    rec = state.read_json(rel, None)
+    if project is None or not rec and rel == _plain(build):
+        return rec or new
+    if rel == _plain(build):
+        cut = _pick(state, rec, lambda p: p is None or _same(p, project))
+        return rec if all(len(v) == len(rec[k]) for k, v in cut.items()) else dict(rec, **cut)
+    mine = _pick(state, state.read_json(_plain(build), None), lambda p: p is not None and _same(p, project))
+    return rec or dict(new, **{k: v for k, v in mine.items() if v})
 
 
-def save(state, build, rec):
+def save(state, build, rec, project=None):
+    """Written where this project's record is today (looked up again under the lock), and named as that project's from then on.
+    What another project left in an older shared record stays in that file: load hides it here, and its project still reads it."""
     with state.lock():
-        state.write_json(_rel(build), rec)
+        if project is not None and not _named(rec.get("project")):
+            rec["project"] = project
+        rel = _rel(state, build, project)
+        if project is not None and rel == _plain(build):
+            theirs = _pick(state, state.read_json(rel, None), lambda p: p is not None and not _same(p, project))
+            keep = {k: [e for e in v if e not in rec.get(k, [])] for k, v in theirs.items() if isinstance(rec.get(k, []), list)}
+            if any(keep.values()):
+                rec = dict(rec, **{k: rec.get(k, []) + v for k, v in keep.items() if v})
+        state.write_json(rel, rec)
+
+
+def whose(state, build):
+    """The one project that has a build of this name (None: no record, or one no project holds yet). Two projects with builds of
+    this name: ValueError, because the command has to say which one it means."""
+    key, folder = safe(build), state.path("builds")
+    plain = state.read_json("builds/%s.json" % key, None)
+    got = [_holder(state, plain)] if plain else []
+    for n in sorted(os.listdir(folder)) if os.path.isdir(folder) else ():
+        if n.startswith(key + "@") and n.endswith(".json"):
+            got.append(_named((state.read_json("builds/" + n, None) or {}).get("project")))
+    got = [p for p in got if p]
+    if len(got) > 1:
+        raise ValueError("%d projects have a build named %s (%s): pass --project \"<the project of this build>\" so the right one "
+                         "is used" % (len(got), build, ", ".join(got)))
+    return got[0] if got else None
 
 
 def finishes(rec):
@@ -308,7 +425,7 @@ def _spot(state, project, build, decided):
         except (OSError, ValueError):
             continue                                       # a record it cannot read takes no turn
         tag = ((rec.get("plan") or {}).get("spot_check") or None) if isinstance(rec, dict) and rec.get("project") == project else None
-        if name == _rel(build)[len("builds/"):]:
+        if name == _rel(state, build, project)[len("builds/"):]:
             mine = tag
         elif isinstance(tag, str):
             turns[tag] = turns.get(tag, 0) + 1
@@ -414,7 +531,7 @@ def plan(state, project, build, new=True, sections=(), kinds=(), given=(), goal=
             f["usual_why"] = spot["why"]
         asks.insert(min(pos, len(asks)), f)
     with state.lock():                                       # read and write under one lock, like the rounds
-        rec = load(state, build)
+        rec = load(state, build, project)
         old = (rec.get("plan") or {}) if rec.get("project") == project else {}
         said, at = (said or old.get("goal"), old.get("goal_at") or old.get("made")) if not said or said == old.get("goal") else \
             (said, time.time())                        # when it was first stated: planning the build again does not make it newer
@@ -422,7 +539,7 @@ def plan(state, project, build, new=True, sections=(), kinds=(), given=(), goal=
                                                               "ceiling": ceiling, "made": time.time()},
                                                              **({"goal": said, "goal_at": at} if said else {}),
                                                              **({"spot_check": spot["kind"]} if spot else {})))
-        save(state, build, rec)
+        save(state, build, rec, project)
     qs = _bears(pf, project, build, sections, said) if pf and new else []
     return dict({"action": "plan", "build": build, "forks": asks, "decided": decided, "ceiling": ceiling,
                  "why": "%d choice(s) to ask, %d already settled; at most %d forks for %s" % (
@@ -432,17 +549,19 @@ def plan(state, project, build, new=True, sections=(), kinds=(), given=(), goal=
                 **({"spot_check_before": decisions.SPOT_HOW} if before and spot_check and new else {}))
 
 
-def _append(state, build, key, entry):
+def _append(state, build, key, entry, project=None):
     """Read, add, write, all under ONE lock: two writers (two agents, two terminals) can never drop each other's rounds or checks."""
+    # a review entry names its own project: fork.satisfied saves it with no fourth argument
+    project = project or (_named(entry.get("project")) if isinstance(entry, dict) else None)
     with state.lock():
-        rec = load(state, build)
+        rec = load(state, build, project)
         rec.setdefault(key, []).append(entry)
-        state.write_json(_rel(build), rec)
+        save(state, build, rec, project)
     return rec
 
 
-def record_round(state, build, entry):
-    return _append(state, build, "rounds", entry)
+def record_round(state, build, entry, project=None):
+    return _append(state, build, "rounds", entry, project)
 
 
 def next_round(rec):
@@ -452,40 +571,42 @@ def next_round(rec):
     return max([len(rec.get("rounds") or [])] + seen) + 1
 
 
-def record_pending(state, build, entry):
+def record_pending(state, build, entry, project=None):
     """A refine round answered "away": its number is taken, but it is not a round yet (not in EARLIER, no cap slot)."""
-    return _append(state, build, "pending", entry)
+    return _append(state, build, "pending", entry, project)
 
 
-def settle_pending(state, build, fork_id, entry):
+def settle_pending(state, build, fork_id, entry, project=None):
     """The late answer to a pending round arrived. It becomes that round, unless a later round has been shown since: then it is
     superseded (a newer round already moved the build on) and nothing is recorded. -> True when recorded."""
     with state.lock():
-        rec = load(state, build)
+        rec = load(state, build, project)
+        if any(isinstance(r, dict) and r.get("fork_id") == fork_id for r in rec.get("rounds") or []):
+            return True                                  # this answer is that round already (a worker stopped, then finished: once)
         pending = rec.get("pending") or []
         rec["pending"] = [r for r in pending if r.get("fork_id") != fork_id]
         n = entry.get("round") or 0
         newer = any((r.get("round") or 0) > n for r in (rec.get("rounds") or []) + rec["pending"])
         if not newer:
             rec.setdefault("rounds", []).append(entry)
-        state.write_json(_rel(build), rec)
+        save(state, build, rec, project)
     return not newer
 
 
-def record_check(state, build, entry):
-    return _append(state, build, "checks", entry)
+def record_check(state, build, entry, project=None):
+    return _append(state, build, "checks", entry, project)
 
 
-def record_put_off(state, build, entry):
+def record_put_off(state, build, entry, project=None):
     """The closing review was shown and not answered (Decide later, away, timed out). Kept apart from "checks": it is not an answer,
     so it never decides whether the review passed (lane 19b)."""
-    return _append(state, build, "put_off", entry)
+    return _append(state, build, "put_off", entry, project)
 
 
-def record_loop(state, build, entry):
+def record_loop(state, build, entry, project=None):
     """A loop-back answer (lane 18): "Looks good" closes the item, "Not yet" sends it round again. Kept per item, so the rounds of each
     item can be counted (loop_rounds) and learned from."""
-    return _append(state, build, "loops", entry)
+    return _append(state, build, "loops", entry, project)
 
 
 def loop_rounds(rec, item):
@@ -603,15 +724,16 @@ def _used_text(used):
 def finish(state, project, build, fork_rows):
     """The one plain finish line, from what really happened (fork rows tagged with this build, the plan, the rounds). Lane 22a: it ends
     with the intent lines the build used (used_lines)."""
-    rec = load(state, build)
+    rec = load(state, build, project)
     key = safe(build)                                    # the fork rows carry the same key: "Alex build #1" and "alex-build-1" are one build
     mine = [r for r in fork_rows if r.get("event") == "fork" and r.get("build") in (key, build) and r.get("project") == project]
     forks = [r for r in mine if not r.get("refine") and r.get("card") != "satisfied"]   # the closing card is the review, said below
     asked = sum(1 for r in forks if r.get("action") in ("asked", "none"))
     acted = sum(1 for r in forks if r.get("action") == "act")
     decided = len(((rec.get("plan") or {}).get("decided")) or [])
-    rounds = rec.get("rounds") or []
-    checks = rec.get("checks") or []
+    # a record older than one file per project can hold another project's answers: they never count toward this one's review
+    forks = _fork_projects(fork_rows)
+    rounds, checks = ([e for e in rec.get(k) or [] if _same(_from(e, forks) or project, project)] for k in ("rounds", "checks"))
     # whichever answer came LAST decides: "Yes, I'm done" then a later round that ended in none is not a pass, and the reverse
     events = sorted([(c.get("at") or 0, 0, i, c.get("action")) for i, c in enumerate(checks)] +
                     [(r.get("at") or 0, 1, i, r.get("action")) for i, r in enumerate(rounds)])
@@ -636,9 +758,9 @@ def finish(state, project, build, fork_rows):
     used = used_lines(state, project, rec, mine)
     line = "Ghost Intel: build done. %s, %s.%s" % (", ".join(parts), review, _used_text(used))
     with state.lock():
-        rec = load(state, build)
+        rec = load(state, build, project)
         rec["finished"] = {"at": time.time(), "line": line, "used": [u["id"] for u in used], "n": finishes(rec) + 1}
-        save(state, build, rec)
+        save(state, build, rec, project)
         ended = _remember_end(state, project, key, mine)
     return {"action": "finish", "build": build, "line": line, "asked": asked, "acted": acted, "decided": decided,
             "rounds": len(rounds), "passed": bool(said_done), "capped": capped, "ended": ended, "used": used,

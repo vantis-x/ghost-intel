@@ -24,11 +24,11 @@ class TestRestAtTheCapClosesOnce(WireBase):
         def finish_now():
             other["closed"] = fork.close_build_later(self.state, "shop", "b30")
 
-        def load(state, build):                                     # `finish` runs right as the cap closes the card
+        def load(state, build, project=None):                       # `finish` runs right as the cap closes the card
             armed[0] -= 1
             if armed[0] != 0:                                       # the 1st read after the show asks "did the build end?"; the 2nd is the close
-                return real_load(state, build)
-            stale = real_load(state, build)
+                return real_load(state, build, project)
+            stale = real_load(state, build, project)
             t = other["t"] = threading.Thread(target=finish_now)
             t.start()
             t.join(patient(0.5))                                            # with the lock held it cannot get in: it waits

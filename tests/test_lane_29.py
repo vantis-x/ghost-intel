@@ -151,7 +151,8 @@ class TestPlanKeepsTheGoal(Plan):
     def test_a_build_name_reused_by_another_project_does_not_carry_the_goal(self):
         self.plan("--goal", GOAL)
         self.plan(project="relay-landing")
-        self.assertIsNone(self.goal_of())
+        self.assertIsNone(builds.load(self.state, "harbor-1", "relay-landing")["plan"].get("goal"))
+        self.assertEqual(self.goal_of(), GOAL)                                 # and the first project's build keeps its own
 
     def test_a_change_build_can_state_its_own_goal(self):
         self.plan("--change", "--kinds", "motion", "--goal", "Members change their plan without calling the shop", build="settings")

@@ -77,7 +77,7 @@ A fork with `spot_check` in a test build is a choice memory settled, asked to ch
 `decided_before` is what the person already decided on earlier pages of THIS project, newest first (`id`, `question`, what was
 `decided`, their `why` or `note`, the `build` it came from). Do what `decided_before_rule` says: for each open fork, if one of them
 already answers the same job for the person using this page, build it that way and do not ask; say once "Same as your <page>:
-<decision>" and run `ghost-fork reused --build "<build>" --fork "<the choice>" --from <id>`. Close but a different job: ask, with
+<decision>" and run `ghost-fork reused --build "<build>" --project "<project>" --fork "<the choice>" --from <id>`. Close but a different job: ask, with
 it as one option (`--usual`). Unsure: ask. A brand new kind of choice is always asked. An entry with `changed_after` was changed
 later on its page by those ids: where they disagree the later one wins. An entry marked `picture` is never reused: offer it only
 as one option (`--usual`). (`spot_check_before`, test builds only: if you would reuse one of these, spot-check that one instead,
@@ -195,6 +195,7 @@ Follow the answer:
 - `none`: they rejected every option. Make a fresh set that is different in kind, not a tweak, and ask again.
 - `error`: nothing was learned. Tell the person, decide it yourself and say so. Do not retry in a loop.
 - `away`: the person is away or pressed Decide later. Go on with `chosen_path` (a guess, `unsure`: say so in your notes). Before you finish, and on later asks, run `ghost-fork later --fork-id <the away answer's fork_id>` (keep that id; picks go only to the agent that asked): apply every pick with `change: true`.
+  An `away` answer to `--card approve` has no pick (`pick` is null): nothing is approved. Do not do that step until `ghost-fork later` returns the person's own `pick`.
 
 The note: every picker shows "Add a note" (Tab). When the answer carries `"note"`, the person said "this one, but...". Apply that
 tweak to the chosen option BEFORE you go on, and say what you changed. The note is a design tweak only.
@@ -234,7 +235,7 @@ Every ask opens a solid card window (never the old see-through picker). Use them
 For a decision that is not a look, ask with a card instead of drawing options:
 `ghost-fork ask --card ship|rename|approve|compare|review|assign --project "<project>" --question "<what>"`
 (assign needs `--to "Abdul,Fabian,team lead,model"`; compare takes `--before` and `--after` pictures; no `--options`, a word card's choices are words). Act on `"pick"` in the answer;
-`"action": "act"` means the brain answered alone. Full flags: docs/agent-protocol.md, section Cards.
+`"action": "act"` means the brain answered alone (never on an approve card: only the person answers it). Full flags: docs/agent-protocol.md, section Cards.
 
 ## 4. Before you say the build is done: check, ask, refine
 1. One self check, right after the last pick: check your own result against every pick and note of this build (a headless

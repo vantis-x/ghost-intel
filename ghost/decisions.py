@@ -259,7 +259,7 @@ def said(state, project, what, why=None, build=None, replaces=None, changes=None
     if changes and replaces:
         raise ValueError("--changes and --replaces do not go together: a change after a reuse retires nothing")
     if changes and not project:
-        project = builds.load(state, build).get("project")      # whose page it is: the build's plan says, as for reused
+        project = builds.whose(state, build)                    # whose page it is: the build's plan says, as for reused
     if not project:
         raise ValueError("--project is needed (--card and --changes find it by themselves)")
     with state.lock():
@@ -272,7 +272,7 @@ def said(state, project, what, why=None, build=None, replaces=None, changes=None
                 walked.add(now)
                 now = gone[now]
             raise ValueError("--replaces %s: already replaced by %s; replace that one" % (replaces, now))
-        rec, entry = builds.load(state, build) if changes else {}, None
+        rec, entry = builds.load(state, build, project) if changes else {}, None
         if changes:
             c = " ".join(memory.as_text(changes).split()).lower()
             entry = next((e for e in rec.get("reused") or [] if isinstance(e, dict) and str(e.get("fork")).lower() == c), None)
@@ -292,21 +292,22 @@ def said(state, project, what, why=None, build=None, replaces=None, changes=None
             state.append_jsonl(SAID, same)
         if entry is not None and not entry.get("changed"):
             entry["changed"] = same["id"]                  # once, however many edits follow
-            builds.save(state, build, rec)
+            builds.save(state, build, rec, project)
     return {"action": "decided", "id": same["id"], "project": project, "replaces": replaces,
             "why": "kept: the next page's plan lists it in decided_before" + ("; %s is retired" % replaces if replaces else "")
             + ("; that carry-over counts as changed" if entry is not None else "")}
 
 
-def reused(state, build, choice, src):
+def reused(state, build, choice, src, project=None):
     """`ghost-fork reused`: this build built one fork from an earlier decision instead of asking. Kept on the build record; the
-    build's plan says whose page it is (decided_before only ever comes from a plan)."""
+    build's plan says whose page it is (decided_before only ever comes from a plan). project: needed only when two projects have
+    a build of this name (builds.whose)."""
     from ghost import builds
     c = _guard(choice, "--fork")
     with state.lock():
-        rec = builds.load(state, build)
-        project = rec.get("project")
-        if not project:
+        project = project or builds.whose(state, build)
+        rec = builds.load(state, build, project)
+        if not project or not rec.get("plan"):
             raise ValueError("build %s has no plan: run ghost-fork plan first (decided_before comes from it)" % build)
         rows, gone = _all(state, project)
         d = next((d for d in rows if d["id"] == src), None)
@@ -322,7 +323,7 @@ def reused(state, build, choice, src):
             got.append({"fork": c, "from": src, "at": time.time()})
         elif same.get("from") != src:
             same.update({"from": src, "at": time.time()})       # one entry per choice: the newest source wins
-        builds.save(state, build, rec)
+        builds.save(state, build, rec, project)
     return {"action": "reused", "build": build, "from": src, "carried": len(got)}
 
 

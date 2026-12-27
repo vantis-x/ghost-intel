@@ -66,7 +66,7 @@ There is nothing to set up. More detail is under [Install](#install), and removi
 - You prompt as usual and go do other things.
 - When a choice is yours (how something looks, reads or feels), a card slides in with the options.
 - Pick one, or choose None of these, More like this, Push it further, or Something else (type it, or dictate it).
-- A card you do not touch waits about 20 seconds, then the build goes on with its best guess. Cards you missed wait in a small "N waiting" pill at the top right, and in `ghost-fork waiting`.
+- A card you do not touch waits about 20 seconds, then the build goes on with its best guess. An approval card is never guessed: that step waits until you answer. Cards you missed wait in a small "N waiting" pill at the top right, and in `ghost-fork waiting`.
 - Each option shows the whole page, or the whole section when only that section changes. Open (or the O key) shows that option in your browser.
 - When it decides something from your memory without asking, the agent says so in one line with the undo command, for example `ghost-fork undo --fork-id <id>`.
 

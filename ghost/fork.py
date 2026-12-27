@@ -731,6 +731,8 @@ def _ask(project, question, paths, state, runner=None, timeout=None, spawner=Non
         might, est, why_early = False, None, "a refine round always asks"
     elif card is not None and card["kind"] == "loopback":
         might, est, why_early = False, None, "a loop-back always shows the person the result"
+    elif card is not None and card["kind"] in cards_mod.OWN_ANSWER_KINDS:
+        might, est, why_early = False, None, "an approval is always the person's own answer"
     elif show["blind"]:
         might, est, why_early = False, None, "a blind test build: the card never knows the guess"
     else:
@@ -1025,7 +1027,7 @@ def _show_and_learn(order, get_pred, moment, row, base, paths, htmls, n, questio
         if card["kind"] in cards_mod.PAGE_KINDS and pre is not None:
             show["preselected"] = order[pre]         # the guess drawn selected (agent order): Enter confirms it, kept on the pick
     # read before the window opens: a build that finishes while this card is up still closes it
-    finishes = _quietly(state, lambda st: builds_mod.finishes(builds_mod.load(st, row["build"]))) if row.get("build") else 0
+    finishes = _quietly(state, lambda st: builds_mod.finishes(builds_mod.load(st, row["build"], project))) if row.get("build") else 0
     t = time.monotonic()
     win = _run_window(runner, wm, timeout)
     row["ms"]["window"] = _ms(t)
@@ -1437,7 +1439,8 @@ def _go_away(win, wm, order, get_pred, moment, row, base, paths, n, project, for
     finishes = how many times its build name had been finished when it was asked (builds.finishes)."""
     pred = get_pred()                                # finished, so the guess is the brain's; it never sees a click (there is none)
     asked = bool((show or {}).get("show_meta"))      # lane 19v: the person asked to see these; nobody guesses for them
-    guess, how = (None, None) if asked else _guess(pred, show, n)
+    own = ((show or {}).get("card") or {}).get("kind") in cards_mod.OWN_ANSWER_KINDS
+    guess, how = (None, None) if asked or own else _guess(pred, show, n)
     pressed = bool(win.get("later"))
     now = time.time()
     job = {"fork_id": fork_id, "project": project, "question": moment.get("question"), "paths": list(paths), "n": n,
@@ -1465,10 +1468,13 @@ def _go_away(win, wm, order, get_pred, moment, row, base, paths, n, project, for
         why = "the picker timed out with no answer"
     else:
         why = "the person is away (the picker went untouched for %d seconds)" % window_mod.away_limit()
-    if asked:
-        why += ("; go on without a choice until the late answer arrives (nothing was picked): ghost-fork later --fork-id %s" % fork_id)
-        return dict(base, action="away", chosen=None, chosen_path=None, ms_to_pick=None, later=fork_id,
-                    why=why + " | " + str(base.get("why") or ""))
+    if asked or own:
+        why += ("; nothing is approved: do not do this step until the person answers. Their answer arrives with: "
+                "ghost-fork later --fork-id %s" % fork_id if own else
+                "; go on without a choice until the late answer arrives (nothing was picked): ghost-fork later --fork-id %s" % fork_id)
+        out = dict(base, action="away", chosen=None, chosen_path=None, ms_to_pick=None, later=fork_id,
+                   why=why + " | " + str(base.get("why") or ""))
+        return dict(out, unsure=True, guess_from=None) if own else out      # the keys an away answer always had: no guess behind them
     why += ("; go on with option %d (%s), marked UNSURE. The pick comes back later as a change to apply: "
             "ghost-fork later --fork-id %s" % (guess, how, fork_id))
     out = dict(base, action="away", chosen=guess, chosen_path=paths[guess], unsure=True, guess_from=how, ms_to_pick=None, later=fork_id,
@@ -1592,8 +1598,42 @@ def _later_lock(state, fork_id):
 
 
 def _later_ids(state):
+    """The cards still waiting for the person. A card whose answer is published is not one of them: a worker stopped right after
+    it published leaves the ask behind, and that last step (take it out of the queue) is finished here."""
     d = state.path(LATER)
-    return sorted(f[:-5] for f in os.listdir(d) if f.endswith(".json") and FORK_ID.fullmatch(f[:-5])) if os.path.isdir(d) else []
+    ids = sorted(f[:-5] for f in os.listdir(d) if f.endswith(".json") and FORK_ID.fullmatch(f[:-5])) if os.path.isdir(d) else []
+    done = [fid for fid in ids if _late_answer(state, fid) is not None]
+    if done:
+        with state.lock():
+            for fid in done:
+                _drop_later(state, fid)
+    return [fid for fid in ids if fid not in done]
+
+
+def _late_answer(state, fork_id):
+    """The person's published answer to a deferred card, or None. "unanswered" is no answer: it says nobody touched the card."""
+    res = state.read_json(_later_rel(fork_id, "result.json"), None)
+    return res if isinstance(res, dict) and res.get("action") not in (None, "unanswered") else None
+
+
+def _answered(state, job):
+    """True = the person answered this deferred card: never show it again or close it as unanswered. A worker stopped between
+    saving the click and publishing it left the ask queued, so the click (its fork row) is published here. Hold the state lock."""
+    fid = job["fork_id"]
+    if _late_answer(state, fid) is not None:
+        _drop_later(state, fid)
+        return True
+    paths = job.get("paths") or []
+    for row in reversed(state.read_jsonl(FORKS)):
+        chosen = row.get("chosen")
+        picked = isinstance(chosen, int) and not isinstance(chosen, bool) and 0 <= chosen < len(paths)
+        if row.get("event") == "fork" and row.get("fork_id") == fid and row.get("action") in ("asked", "none", "note") \
+                and (picked or chosen is None):
+            out = {"action": "done" if row.get("done") else row["action"], "chosen": chosen, "note": row.get("note"),
+                   "chosen_path": paths[chosen] if picked else None, "show_action": row.get("show_action")}
+            _publish_late(state, job, out, bool(row.get("after_build")))
+            return True
+    return False
 
 
 def _drop_later(state, fork_id):
@@ -1617,6 +1657,9 @@ def run_later(state, fork_id, runner=None, spawner=None, timeout=None):
             job = state.read_json(_later_rel(fork_id), None)
             if not job:
                 return "gone"
+            with state.lock():
+                if _answered(state, job):            # an earlier worker was stopped after the click was saved: never asked twice
+                    return "picked"
             if _build_finished(state, job):          # lane 19: the build ended; the card never pops up again, the agent gets its answer
                 _close_unanswered(state, job, "the build finished before the person answered")
                 return "build-finished"
@@ -1657,47 +1700,58 @@ def run_later(state, fork_id, runner=None, spawner=None, timeout=None):
             row.setdefault("ms", {})["away_s"] = int(round(time.time() - job["created"]))
             out = _take_click(win, job["order"], lambda: job["pred"], job["moment"], row, base, job["paths"], job["n"], job["project"],
                               fork_id, state, spawner, job["show"])
-            g = job["guess"]
-            ok = isinstance(g, int) and not isinstance(g, bool) and 0 <= g < len(job["paths"])
-            res = {"fork_id": fork_id, "project": job["project"], "question": job["question"], "guess": g,
-                   "guess_path": job["paths"][g] if ok else None, "action": out["action"], "chosen": out["chosen"],
-                   "chosen_path": out["chosen_path"], "change": out["chosen"] != g, "at": time.time()}
-            if out.get("note"):
-                res["note"] = out["note"]
-            card = (job.get("show") or {}).get("card")
-            if card is not None:                     # a card: name it, and the pick and the guess as the agent reads them
-                named = cards_mod.answer({"chosen": out["chosen"], "chosen_path": out["chosen_path"]}, card)
-                res.update({k: named[k] for k in ("card", "pick", "person", "handoff") if k in named})
-                res["guess_pick"] = cards_mod.answer({"chosen": g, "chosen_path": job["paths"][g]}, card)["pick"] if ok else None
-            if (job.get("show") or {}).get("show_meta"):     # lane 19v: a show card answers late as it answers live
-                _late_show(res, out)
-            elif out["action"] == "note":              # lane 20b: "Something else" with no option chosen: the note is the instruction
-                res["change"] = True
-                res["why"] = "the person chose none of the options and wrote what they want instead: apply the note"
-            elif out["action"] == "done":              # "This is it" on a refine round: no change wanted, the build is finished
-                res["change"] = False
-                res["why"] = "the person said This is it: the build is finished, keep the page as it is"
-            else:
-                res["why"] = ("the person kept your guess: nothing to change" if not res["change"] else
-                              "the person wanted none of these: redo this part" if out["chosen"] is None else
-                              "the person picked option %d, not your guess %d: apply it" % (out["chosen"], job["guess"]))
-            if ended:
-                res["after_build"] = True
-                res["why"] = "answered after the build finished: " + res["why"]
-            _late_loop(state, job, out, res)
-            if not _late_round(state, job, out):     # a newer refine round already ran: this late answer no longer applies
-                res.update(action="superseded", change=False,
-                           why="a later refine round already ran after this one: this late answer is ignored, nothing to change")
-            with state.lock():
-                state.write_json(_later_rel(fork_id, "result.json"), res)       # replaces an "unanswered" that finish wrote meanwhile
-                try:
-                    os.remove(state.path(_later_rel(fork_id)))
-                except FileNotFoundError:
-                    pass
+            _publish_late(state, job, out, ended)
             _waiting_changed(state)
             return "picked"
     finally:
         os.close(fd)
+
+
+def _publish_late(state, job, out, ended):
+    """The late answer becomes what the asking agent reads (later/<id>.result.json), is kept on its build, and the ask leaves the
+    queue. Safe to run again for the same answer (_answered): a worker stopped part way records nothing twice."""
+    fork_id, g = job["fork_id"], job["guess"]
+    ok = isinstance(g, int) and not isinstance(g, bool) and 0 <= g < len(job["paths"])
+    res = {"fork_id": fork_id, "project": job["project"], "question": job["question"], "guess": g,
+           "guess_path": job["paths"][g] if ok else None, "action": out["action"], "chosen": out["chosen"],
+           "chosen_path": out["chosen_path"], "change": out["chosen"] != g, "at": time.time()}
+    if out.get("note"):
+        res["note"] = out["note"]
+    card = (job.get("show") or {}).get("card")
+    if card is not None:                     # a card: name it, and the pick and the guess as the agent reads them
+        named = cards_mod.answer({"chosen": out["chosen"], "chosen_path": out["chosen_path"]}, card)
+        res.update({k: named[k] for k in ("card", "pick", "person", "handoff") if k in named})
+        res["guess_pick"] = cards_mod.answer({"chosen": g, "chosen_path": job["paths"][g]}, card)["pick"] if ok else None
+    if (job.get("show") or {}).get("show_meta"):     # lane 19v: a show card answers late as it answers live
+        _late_show(res, out)
+    elif out["action"] == "note":              # lane 20b: "Something else" with no option chosen: the note is the instruction
+        res["change"] = True
+        res["why"] = "the person chose none of the options and wrote what they want instead: apply the note"
+    elif out["action"] == "done":              # "This is it" on a refine round: no change wanted, the build is finished
+        res["change"] = False
+        res["why"] = "the person said This is it: the build is finished, keep the page as it is"
+    elif not ok:                               # nobody guessed for the person (an approval): the answer itself is the instruction
+        res["change"] = True
+        res["why"] = ("the person wanted none of these: redo this part" if out["chosen"] is None else
+                      "nobody guessed for the person, and they answered %s: act on that answer"
+                      % (res.get("pick") or "option %d" % out["chosen"]))
+    else:
+        res["why"] = ("the person kept your guess: nothing to change" if not res["change"] else
+                      "the person wanted none of these: redo this part" if out["chosen"] is None else
+                      "the person picked option %d, not your guess %d: apply it" % (out["chosen"], g))
+    if ended:
+        res["after_build"] = True
+        res["why"] = "answered after the build finished: " + res["why"]
+    _late_loop(state, job, out, res)
+    if not _late_round(state, job, out):     # a newer refine round already ran: this late answer no longer applies
+        res.update(action="superseded", change=False,
+                   why="a later refine round already ran after this one: this late answer is ignored, nothing to change")
+    with state.lock():
+        state.write_json(_later_rel(fork_id, "result.json"), res)       # replaces an "unanswered" that finish wrote meanwhile
+        try:
+            os.remove(state.path(_later_rel(fork_id)))
+        except FileNotFoundError:
+            pass
 
 
 def _late_show(res, out):
@@ -1727,14 +1781,14 @@ def _rest(state, fork_id, job):
     return True
 
 
-def _drop_unanswered_loop(state, build, fork_id):
+def _drop_unanswered_loop(state, build, fork_id, project):
     with state.lock():
-        rec = builds_mod.load(state, build)
+        rec = builds_mod.load(state, build, project)
         loops = rec.get("loops") or []
         keep = [l for l in loops if not (isinstance(l, dict) and l.get("fork_id") == fork_id and l.get("unanswered"))]
         if len(keep) != len(loops):
             rec["loops"] = keep
-            builds_mod.save(state, build, rec)
+            builds_mod.save(state, build, rec, project)
 
 
 def _build_finished(state, job):
@@ -1742,7 +1796,7 @@ def _build_finished(state, job):
     build = (job.get("row") or {}).get("build")
     seen = job.get("finishes")
     seen = seen if isinstance(seen, int) and not isinstance(seen, bool) and seen > 0 else 0
-    return bool(build) and builds_mod.finishes(builds_mod.load(state, build)) > seen
+    return bool(build) and builds_mod.finishes(builds_mod.load(state, build, job.get("project"))) > seen
 
 
 def _close_unanswered(state, job, why):
@@ -1752,8 +1806,8 @@ def _close_unanswered(state, job, why):
     card at the same moment close it once, with one unanswered entry. -> the answer written, or None when it was already closed."""
     fid = job["fork_id"]
     with state.lock():
-        if not os.path.exists(state.path(_later_rel(fid))):
-            return None
+        if not os.path.exists(state.path(_later_rel(fid))) or _answered(state, job):
+            return None                              # closed a moment ago, or the person did answer: that answer stands
         g = job.get("guess")
         paths = job.get("paths") or []
         ok = isinstance(g, int) and not isinstance(g, bool) and 0 <= g < len(paths)
@@ -1764,14 +1818,19 @@ def _close_unanswered(state, job, why):
         if show.get("show_meta"):                    # lane 19v: a show card had no guess; nothing was chosen
             res["why"] = why + ": nobody picked, so there is no choice to apply. Tell the person it was not answered."
         card = show.get("card")
+        if (card or {}).get("kind") in cards_mod.OWN_ANSWER_KINDS:
+            res["card"] = card["kind"]
+            res["why"] = why + ": nobody answered, so nothing is approved. Do not do this step; tell the person it was not answered."
         if card is not None and ok:
             res["card"] = card.get("kind")
             res["guess_pick"] = cards_mod.answer({"chosen": g, "chosen_path": paths[g]}, card)["pick"]
         build = (job.get("row") or {}).get("build")
         if (card or {}).get("kind") == "loopback" and build and not any(
-                isinstance(l, dict) and l.get("fork_id") == fid for l in (builds_mod.load(state, build).get("loops") or [])):
+                isinstance(l, dict) and l.get("fork_id") == fid
+                for l in (builds_mod.load(state, build, job.get("project")).get("loops") or [])):
             builds_mod.record_loop(state, build, {"item": show.get("loop_item") or job.get("question") or "", "pick": None,
-                                                  "closed": False, "unanswered": True, "fork_id": fid, "at": time.time()})
+                                                  "closed": False, "unanswered": True, "fork_id": fid, "at": time.time()},
+                                   job.get("project"))
         _drop_shown(state, fid)
         state.write_json(_later_rel(fid, "result.json"), res)
         try:
@@ -1813,7 +1872,7 @@ def _late_round(state, job, out):
     entry = _noted({"round": show["refine"], "action": out["action"], "chosen": chosen, "fork_id": job["fork_id"], "at": time.time(),
                     "late": True, "picked_label": labels[chosen] if isinstance(chosen, int) and chosen < len(labels) else None},
                    out.get("note"))
-    return builds_mod.settle_pending(state, build, job["fork_id"], entry)
+    return builds_mod.settle_pending(state, build, job["fork_id"], entry, job.get("project"))
 
 
 def take_later(state, fork_ids):
@@ -1824,6 +1883,9 @@ def take_later(state, fork_ids):
         for fid in fork_ids:
             rel = _later_rel(fork_id_ok(fid), "result.json")
             res = state.read_json(rel, None)
+            job = None if res else state.read_json(_later_rel(fid), None)
+            if job and _answered(state, job):        # answered, but its worker was stopped before it published: published now
+                res = state.read_json(rel, None)
             if not res:
                 continue
             if res.get("delivered_at"):
@@ -1851,9 +1913,10 @@ def later_status(state, fork_ids=None, project=None):
         return out
     d = state.path(LATER)
     waiting, arrived = [], []
+    still = {fid + ".json" for fid in _later_ids(state)}       # an answered card whose ask was left behind is not waiting
     if os.path.isdir(d):
         for name in sorted(os.listdir(d)):
-            if not name.endswith(".json"):
+            if not name.endswith(".result.json") and name not in still:
                 continue
             r = state.read_json("%s/%s" % (LATER, name), None) or {}
             if project is not None and r.get("project") != project:
@@ -2145,7 +2208,7 @@ def refine(project, current, paths, labels, state, build, runner=None, timeout=N
     change), shown as the real page with that change marked, plus "This is it" and "None of these" and the note. The pick is learned
     like any fork. The agent applies it to the project, and the next round starts from the new current page."""
     _build_key(build)                                # before the window opens: a click is never taken and then lost
-    rec = builds_mod.load(state, build)
+    rec = builds_mod.load(state, build, project)
     if len(rec.get("rounds") or []) >= builds_mod.ROUND_CAP:
         return {"action": "done", "capped": True, "round": builds_mod.next_round(rec) - 1, "build": build,
                 "why": "the %d-round cap is reached: finish the build and tell the person" % builds_mod.ROUND_CAP}
@@ -2172,13 +2235,13 @@ def refine(project, current, paths, labels, state, build, runner=None, timeout=N
         show["section"] = section.strip()
     out = ask(project, q, paths, state, runner=runner, timeout=timeout, spawner=spawner, build=build, show=show)
     if out["action"] == "away":                      # not answered yet: no cap slot and nothing in EARLIER, but the number is taken;
-        builds_mod.record_pending(state, build, {"round": n, "fork_id": out.get("fork_id"), "at": time.time()})   # the late pick settles it
+        builds_mod.record_pending(state, build, {"round": n, "fork_id": out.get("fork_id"), "at": time.time()}, project)   # the late pick settles it
         out.update(round=n, rounds_left=builds_mod.ROUND_CAP - len(rec.get("rounds") or []), label=None, build=build)
         return out
     chosen = out.get("chosen")
     entry = _noted({"round": n, "action": out["action"], "chosen": chosen, "fork_id": out.get("fork_id"), "at": time.time(),
                     "picked_label": labels[chosen] if isinstance(chosen, int) else None}, out.get("note"))
-    builds_mod.record_round(state, build, entry)
+    builds_mod.record_round(state, build, entry, project)
     out.update(round=n, rounds_left=builds_mod.ROUND_CAP - len(rec.get("rounds") or []) - 1, label=entry["picked_label"], build=build)
     if out["action"] == "done":
         out["why"] = "the person said This is it: the build is finished. " + out.get("why", "")
@@ -2267,11 +2330,16 @@ def _late_loop(state, job, out, res):
         return
     res["closed"] = res.get("pick") == LOOKS_GOOD
     build = (job.get("row") or {}).get("build")
-    if build:
-        _drop_unanswered_loop(state, build, job["fork_id"])     # the person did answer after all: one entry for this card, the real one
+    rec = builds_mod.load(state, build, job.get("project")) if build else {}
+    kept = next((l for l in rec.get("loops") or [] if isinstance(l, dict) and l.get("fork_id") == job["fork_id"]
+                 and not l.get("unanswered")), None)
+    if kept:                                         # a worker stopped after this step already kept it: once is enough
+        res["round"] = builds_mod.loop_rounds(rec, kept.get("item"))
+    elif build:
+        _drop_unanswered_loop(state, build, job["fork_id"], job.get("project"))     # the person did answer after all: one entry for this card, the real one
         rec = builds_mod.record_loop(state, build, _noted({"item": show.get("loop_item") or job.get("question") or "", "pick": res.get("pick"),
                                                             "closed": res["closed"], "fork_id": job["fork_id"], "at": time.time(),
-                                                            "late": True}, out.get("note")))
+                                                            "late": True}, out.get("note")), job.get("project"))
         res["round"] = builds_mod.loop_rounds(rec, show.get("loop_item") or job.get("question") or "")
 
 
@@ -2294,7 +2362,7 @@ def _picked_before(state, project, build=None, item=None, now=None):
     now = time.time() if now is None else now
     loops = {}
     if build and item is not None:
-        loops = {l.get("fork_id"): l.get("item") for l in builds_mod.load(state, build).get("loops") or [] if isinstance(l, dict)}
+        loops = {l.get("fork_id"): l.get("item") for l in builds_mod.load(state, build, project).get("loops") or [] if isinstance(l, dict)}
     for r in reversed(_events(state)):
         if r.get("event") != "fork" or r.get("project") != project:
             continue
@@ -2583,7 +2651,7 @@ def _last_section(state, project, build, item):
     later = rows[last + 1:]
     if any(r.get("card") != "loopback" for r in later):
         return None                                  # the work moved on: a newer pick on this build
-    loops = {l.get("fork_id"): l for l in builds_mod.load(state, build).get("loops") or [] if isinstance(l, dict)}
+    loops = {l.get("fork_id"): l for l in builds_mod.load(state, build, project).get("loops") or [] if isinstance(l, dict)}
     answered = [loops[r.get("fork_id")] for r in later if r.get("fork_id") in loops]
     if answered and (answered[0].get("item") != item or any(l.get("closed") for l in answered if l.get("item") == item)):
         return None                                  # another item, or this one is closed
@@ -2684,7 +2752,8 @@ def loopback(project, question, state, after, before=None, item=None, build=None
         out["next"] = "loop_again"
         if build:
             rec = builds_mod.record_loop(state, build, _noted({"item": item, "pick": None, "closed": False,
-                                                                "fork_id": out.get("fork_id"), "at": time.time()}, out.get("note")))
+                                                                "fork_id": out.get("fork_id"), "at": time.time()}, out.get("note")),
+                                         project)
             out["round"] = builds_mod.loop_rounds(rec, item)
         out["why"] = "the person wrote what they want instead: apply the note, then loop back again with the new result | " + out.get("why", "")
     if out.get("action") in ("asked", "act"):
@@ -2697,7 +2766,7 @@ def loopback(project, question, state, after, before=None, item=None, build=None
         if build:
             rec = builds_mod.record_loop(state, build, _noted(dict({"item": item, "pick": out.get("pick"), "closed": closed,
                                                                      "fork_id": out.get("fork_id"), "at": time.time()},
-                                                                    **({"also": True} if also else {})), out.get("note")))
+                                                                    **({"also": True} if also else {})), out.get("note")), project)
             out["round"] = builds_mod.loop_rounds(rec, item)
             still_open = _open_items(rec)
         out["next"], said = _loop_next(closed, also, still_open)
@@ -3561,6 +3630,7 @@ def _command(argv, runner, spawner):
     dc.add_argument("--card", default=None)              # a card's fork_id: its decision in plain words, right after the pick
     ru = sub.add_parser("reused")                        # lane 34: a fork built from an earlier page's decision instead of asked
     ru.add_argument("--build", required=True)
+    ru.add_argument("--project", default=None)          # needed only when two projects have a build of this name
     ru.add_argument("--fork", dest="choice", required=True)
     ru.add_argument("--from", dest="src", required=True)
     sub.add_parser("feedback").add_argument("--state", default=None)
@@ -3764,7 +3834,7 @@ def _command(argv, runner, spawner):
             try:
                 out = decisions_mod.said(state, args.project, args.what, args.why, args.build, args.replaces, args.changes,
                                         args.card) if args.cmd == "decided" \
-                    else decisions_mod.reused(state, args.build, args.choice, args.src)
+                    else decisions_mod.reused(state, args.build, args.choice, args.src, args.project)
             except ValueError as e:
                 raise ForkError(str(e))
         elif args.cmd == "finish":
@@ -3772,7 +3842,12 @@ def _command(argv, runner, spawner):
             closed = close_build_later(state, args.project, args.build, ended=True)
             if closed:
                 out["unanswered"] = closed
-                out["line"] += " %d card%s not answered (your guess stood)." % (len(closed), "" if len(closed) == 1 else "s")
+                own = sum(1 for c in closed if c.get("card") in cards_mod.OWN_ANSWER_KINDS)
+                if len(closed) > own:
+                    out["line"] += " %d card%s not answered (your guess stood)." % (len(closed) - own, "" if len(closed) - own == 1 else "s")
+                if own:
+                    out["line"] += " %d approval%s not answered: nothing was approved, so that step is not done." % (
+                        own, "" if own == 1 else "s")
         elif args.cmd == "collect":
             out = collect(args.project, args.question, args.options, state, runner=runner, set_name=args.set_name, fork_name=args.fork_name)
         elif args.cmd == "later":

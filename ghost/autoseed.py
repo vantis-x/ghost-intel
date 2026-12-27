@@ -22,7 +22,7 @@ GHOST_SEED_SKIP="name,other" keeps projects (by name or by a folder name in thei
 """
 import argparse, fcntl, json, os, re, subprocess, sys, time
 
-from . import llm, seed as seed_mod
+from . import llm, memory, seed as seed_mod
 from .state import State
 
 AUTO_DAYS = 90                # how far back the automatic seed reads (3 months)
@@ -171,11 +171,6 @@ def _try_lock(state, name):
         return None
 
 
-def _safe(project):
-    """The same safe name the project's lean file has (ghost/memory.lean)."""
-    return re.sub(r"[^a-z0-9_-]", "", (project or "unknown").lower()) or "unknown"
-
-
 def _log(state, row):
     state.append_jsonl(os.path.join(seed_mod.SEEDS, "log.jsonl"), dict(row, at=int(time.time())))
 
@@ -184,7 +179,7 @@ def seed_project(state, project, folder, max_calls=MAX_CALLS_PROJECT, days=AUTO_
     """Seed ONE project once. -> (status, model calls used). status: seeded, skipped, busy (another run has it now), done (it has a
     record already), same repo (another worktree or folder of this repo is already seeded: nothing is read or written again; the
     context lines are on the general layer, which every project reads)."""
-    fd = _try_lock(state, _safe(project))
+    fd = _try_lock(state, memory.safe_name(project))
     if fd is None:
         return "busy", 0
     t0 = time.monotonic()

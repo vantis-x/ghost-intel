@@ -45,7 +45,8 @@ In order, with the module that does each step:
 9. **Sleep.** `ghost/sleep.py`, run as `ghost-sleep run`. No model calls. It merges repeats, drops lines your picks keep contradicting (to `archive.jsonl`, written first), holds the caps, and rewrites each project's page.
 10. **Page.** `ghost/page.py`, run as `ghost-page print --project <name>`. The memory rendered as one markdown page, capped at 40 lines and 3,500 characters, strongest lines first, weak ones marked unsure. The SessionStart hook puts it in the agent's context.
 
-A whole build (`ghost/builds.py`, records in `<state>/builds/<build>.json`):
+A whole build (`ghost/builds.py`, records in `<state>/builds/<build>.json`; a build belongs to one project, so a second project's
+build of the same name is `<build>@<project>.json`):
 
 - `ghost-fork plan` suggests forks for the kinds of choice a person notices. A new page or app always considers brand and color,
   type and headlines, plus charts when a section sounds like data and a layout fork per named section; the agent adds the rest

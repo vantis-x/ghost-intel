@@ -95,7 +95,7 @@ def cards(state, project, build=None, since=0):
     rec = rec[since:] if key is None else rec
     labels = {}
     if key:
-        for rd in (builds_mod.load(state, build).get("rounds") or []):
+        for rd in (builds_mod.load(state, build, project).get("rounds") or []):
             if rd.get("fork_id") and rd.get("picked_label"):
                 labels[rd["fork_id"]] = rd["picked_label"]
     out, seen = [], set()

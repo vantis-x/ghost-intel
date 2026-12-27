@@ -38,7 +38,7 @@ Rules (BRIEF + MEMORY-RESEARCH.md section C):
   cards that show it; sharpening keeps it in place. A new line that finds no line it may push out lands on the project lean with a
   sheet candidate (lane 21a), as before. What ONE build sees is cut by the intent page (ghost/page.py).
 """
-import math, os, re
+import hashlib, math, os, re, unicodedata
 
 SHEET_MAX = 12          # sheet lines the intent page prints, at most (lane 20c: the sheet itself keeps more, see SHEET_ROOM)
 SHEET_ROOM = 30         # sheet lines kept in all
@@ -883,8 +883,15 @@ class Memory:
 
 def safe_name(project):
     """The one normalized project key: the lean file's name (lowercase, only a-z 0-9 _ -). Everything that compares project names
-    (the seed's forget, the one-time history move) compares THIS, never the raw name ("MyApp" and "myapp" are one project)."""
-    return re.sub(r"[^a-z0-9_-]", "", (project or "unknown").lower()) or "unknown"
+    (the seed's forget, the one-time history move) compares THIS, never the raw name ("MyApp" and "myapp" are one project).
+    A name that leaves no a-z letter or digit ("東京", "!!!") gets a key from its whole name instead ("id~" and a hash; "~" is in
+    no other key), so two such names never share a memory; a name of only - and _ keeps itself."""
+    name = project or "unknown"
+    old = re.sub(r"[^a-z0-9_-]", "", name.lower())
+    whole = " ".join(unicodedata.normalize("NFC", name).lower().split())    # the same name however it was typed or stored
+    if re.search(r"[a-z0-9]", old) or old == whole:
+        return old or "unknown"
+    return "id~" + hashlib.sha256(whole.encode("utf-8", "surrogatepass")).hexdigest()[:24]
 
 
 _migrating = False

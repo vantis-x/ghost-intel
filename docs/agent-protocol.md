@@ -155,6 +155,10 @@ ghost-fork ask --card taste   --project shop --question "Which pricing page?" --
 
 - An approve card always shows what is approved: a copy change as `--old` (struck) over `--new`, anything else as `--what` (one line)
   with a picture when you pass `--shot` (or `--before` / `--after`). Give it one of these: a bare title leaves the person asking "which change?".
+- An approve card is only ever answered by the person. The brain never answers it alone (no `act`), and when the person is away
+  or presses "Decide later" the answer is `away` with `pick`, `chosen` and `guess_from` all null: **nothing is approved**. Do
+  not do the step. Read the real answer with `ghost-fork later --fork-id <fork_id>` and act on its `pick`. If nobody answers
+  (`action: "unanswered"`), the step stays not approved.
 - There is one review card: the step-through run below. `--card review --shot run.png` shows that one picture as a one-step run (titled by
   the first `--steps` name, else the question); your `--notes` come onto it as pins the person checks before sending. The reply is the
   `review` answer (`approve` or `needs_work` with the person's notes) plus `card`, `action` and `pick` as before. For a run with a picture per
@@ -191,9 +195,11 @@ also carries `loop_back`, the command to run once the note is applied (with `--b
 Lane 19: without `--before`, the picked option of the latest pick with a note (same project and build) is the before; with none, the card
 shows only the result, no slider. Either way the picture is drawn whole across the card, with the change outlined. A loop-back (or any card) left on
 "Decide later" is collected by `finish`: the finish answer lists it under `unanswered`, `later --fork-id` returns it with
-`action: "unanswered"` (your guess stood), and it never pops up after the build. A finish closes only the cards asked before it:
-a card asked later under the same `--build` name (a second build, or a change with no new plan) waits for the person like any other,
-until that name finishes again. `ask --section SELECTOR` frames every option on that
+`action: "unanswered"` (your guess stood; an approve card had no guess, so nothing was approved), and it never pops up after the
+build. A finish closes only the cards asked before it: a card asked later under the same `--build` name (a second build, or a
+change with no new plan) waits for the person like any other, until that name finishes again. A card the person did answer is
+never collected as unanswered, also when the step that showed it was stopped right after their click was saved:
+`later --fork-id` returns their answer. `ask --section SELECTOR` frames every option on that
 section of its page. `ghost-fork tour` opens one window of each kind with sample content and keeps the answers in a throwaway folder.
 Lane 19b: the `loop_back` command carries `--build` when the ask had one (run it as given, so `finish` collects it). A card left on
 "Decide later" or unanswered comes back at most 3 times, build or no build; then `later --fork-id` returns it as `unanswered`.
@@ -277,7 +283,7 @@ settled line.
 ghost-fork decided --project <name> --what "<one sentence, the agent's own words>" [--why "..."] [--build <build>] [--replaces <id>]
 ghost-fork decided --project <name> --build <build> --changes "<the choice as given to reused>" --what "<the new decision>"
 ghost-fork decided --card <fork_id> --what "<what that pick decided, in words>" [--why "..."]
-ghost-fork reused --build <build> --fork "<the choice>" --from <id>
+ghost-fork reused --build <build> [--project <name>] --fork "<the choice>" --from <id>
 ```
 `decided`: a decision the person stated in chat. `--what` passes the `--goal` guard (one line, 20 to 240 characters, nothing that
 looks like a login, key, link or number); `--why` and `--fork` one short line with none of those. `--replaces` only says an
@@ -291,8 +297,9 @@ naming the ones it did. `--card`: right after a pick, that answered
 taste or refine card's decision in words (the newest words win; the card's project, no `--replaces` or `--changes`). A card is
 answered when its `chosen` is one of the options saved on its fork row; a card answered with no guess (`prediction` null: the
 model was down or late) takes its words the same way, and is listed only once it has words (said here, or a line learned from it).
-`reused`: one fork of this build was built from decision `--from` instead of asked; the build must have a plan, and `--from` must be
-standing in the plan's project and come from an earlier page (a page's own decisions are never in its `decided_before`, and
+`reused`: one fork of this build was built from decision `--from` instead of asked; the build must have a plan (when two projects
+have a build of this name, `--project` says which one, and `reused` or `decided --changes` without it is refused, naming both),
+and `--from` must be standing in the plan's project and come from an earlier page (a page's own decisions are never in its `decided_before`, and
 `reused` refuses them). A card written twice in the fork log is one decision (its last row).
 `reused` refuses an entry marked `picture`.
 `finish` adds "N carried over from your earlier pages (<the choices>; M changed after)", and `carried` / `carried_changed`, read
@@ -339,7 +346,8 @@ End your report with `line`. It says "review NOT done yet" when neither satisfie
   pick comes back as a change to apply, to YOU only: keep the answer's `fork_id` and run `ghost-fork later --fork-id <fork_id>`
   (repeat `--fork-id` for several). Another agent on the same project can never take it. Reading it again gives it again with
   `again: true`. `ghost-fork later` with no `--fork-id` hands nothing out: it lists what waits and what arrived, with each question. `change: true` means the person picked something other than your guess: apply `chosen_path`
-  (`chosen` null = none of these: redo that part). `change: false` = your guess stands.
+  (`chosen` null = none of these: redo that part). `change: false` = your guess stands. An approve card is the one exception to
+  the guess: its `away` answer has no pick at all (see Cards), and its late answer is always `change: true` with the person's `pick`.
 - `error`: the window failed (it could not start, or it was stopped before a pick), so nothing was shown or kept. The sentence says
   what to do. Tell the person, then decide it yourself and say so. Do not retry in a loop.
 - `trouble` (any answer, lane 35): one plain line about something that went wrong but did not stop the card: no guess this time (the
@@ -363,7 +371,7 @@ before it; an ask waiting behind a card gets its own turn. Only a stuck picker (
 late "This is it" finishes the build. The next round still gets the next number; a late answer to a round that a newer round has
 already followed comes back as `action: "superseded"` (`change: false`): ignore it. Stopping an agent (Ctrl-C, SIGTERM, SIGHUP) closes
 its picker too. A "Decide later" ask rests 10 minutes (`GHOST_LATER_REST`) before it comes back.
-A deferred ask nobody answers in 24 hours is dropped (nothing learned; the guess stands). `satisfied` answers `away` too (run it again
+A deferred ask nobody answers in 24 hours is dropped (nothing learned; the guess stands, and an approval stays not approved). `satisfied` answers `away` too (run it again
 later); `collect` answers `skipped`.
 
 ## When to undo
