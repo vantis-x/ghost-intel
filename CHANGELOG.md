@@ -47,6 +47,7 @@ First public version. Early, tested by its author.
 - When a card is put away, a helper program the window started that is still running can no longer hold up the answer. Ghost Intel waits one second for it, then goes on.
 - The final review no longer loses your answer when the memory folder cannot be written (a full disk, a read only folder). The agent used to get an error with no note. Now it gets your answer, the section you clicked and your note, with `saved: false` and one plain line (`trouble`) that says what could not be kept. "Decide later" on that card comes back the same way.
 - A pick you made while the model was down keeps its decision and your reason. `ghost-fork decided --card` used to answer "not an answered pick" for that card, even after the model came back and the pick was learned, so the next page of the project never heard what you decided or why. A card now counts as answered when your pick is one of the options saved with it, with or without the model's guess.
+- A build name used again keeps its waiting cards. After `ghost-fork finish`, a card asked under the same build name (a second build that day, or a small change with no new plan) that you left on "Decide later" or did not answer in time showed in the waiting list, then was closed unseen the moment it was opened, and the agent was told you had not answered. Now a finish closes only the cards asked before it; a card asked after it waits for you until that name finishes again.
 
 ### Security
 

@@ -1024,13 +1024,16 @@ def _show_and_learn(order, get_pred, moment, row, base, paths, htmls, n, questio
         pre = wm["card"]["keys"].get("return")
         if card["kind"] in cards_mod.PAGE_KINDS and pre is not None:
             show["preselected"] = order[pre]         # the guess drawn selected (agent order): Enter confirms it, kept on the pick
+    # read before the window opens: a build that finishes while this card is up still closes it
+    finishes = _quietly(state, lambda st: builds_mod.finishes(builds_mod.load(st, row["build"]))) if row.get("build") else 0
     t = time.monotonic()
     win = _run_window(runner, wm, timeout)
     row["ms"]["window"] = _ms(t)
     if not isinstance(win, dict):
         raise ForkError("the window gave no answer")
     if win.get("away") or win.get("later") or win.get("timed_out"):
-        return _go_away(win, wm, order, get_pred, moment, row, base, paths, n, project, fork_id, state, show, later_spawner)
+        return _go_away(win, wm, order, get_pred, moment, row, base, paths, n, project, fork_id, state, show, later_spawner,
+                        finishes or 0)
     return _take_click(win, order, get_pred, moment, row, base, paths, n, project, fork_id, state, spawner, show)
 
 
@@ -1429,8 +1432,9 @@ def _guess(pred, show, n):
     return 0, "the first option (the brain had no prediction)"
 
 
-def _go_away(win, wm, order, get_pred, moment, row, base, paths, n, project, fork_id, state, show, later_spawner):
-    """The person is away, or pressed "Decide later": answer the agent now with the best guess, keep the ask for later."""
+def _go_away(win, wm, order, get_pred, moment, row, base, paths, n, project, fork_id, state, show, later_spawner, finishes=0):
+    """The person is away, or pressed "Decide later": answer the agent now with the best guess, keep the ask for later.
+    finishes = how many times its build name had been finished when it was asked (builds.finishes)."""
     pred = get_pred()                                # finished, so the guess is the brain's; it never sees a click (there is none)
     asked = bool((show or {}).get("show_meta"))      # lane 19v: the person asked to see these; nobody guesses for them
     guess, how = (None, None) if asked else _guess(pred, show, n)
@@ -1440,7 +1444,7 @@ def _go_away(win, wm, order, get_pred, moment, row, base, paths, n, project, for
            "moment": moment, "pred": pred, "row": row, "base": base, "order": list(order), "window_moment": wm, "guess": guess,
            "show": {k: show[k] for k in ("done_label", "usual", "refine", "labels", "card", "loop_item", "show_meta", "preselected")
                     if (show or {}).get(k) is not None},
-           "why": "later" if pressed else "away", "created": now,
+           "why": "later" if pressed else "away", "created": now, "finishes": finishes,
            # lane 20b review: a card that timed out is HELD until he opens it (the pill, `waiting --open`); it never comes back by
            # itself and has no background step, so it can never block or delay a new card. Decide later still rests and comes back.
            "held": not pressed, "not_before": now + (window_mod.later_rest() if pressed else LATER_MAX_AGE)}
@@ -1734,8 +1738,11 @@ def _drop_unanswered_loop(state, build, fork_id):
 
 
 def _build_finished(state, job):
+    """Has this card's build finished since the card was asked? A card saved before it kept the count was asked before any finish."""
     build = (job.get("row") or {}).get("build")
-    return bool(build) and bool((builds_mod.load(state, build) or {}).get("finished"))
+    seen = job.get("finishes")
+    seen = seen if isinstance(seen, int) and not isinstance(seen, bool) and seen > 0 else 0
+    return bool(build) and builds_mod.finishes(builds_mod.load(state, build)) > seen
 
 
 def _close_unanswered(state, job, why):
@@ -1775,14 +1782,17 @@ def _close_unanswered(state, job, why):
     return res
 
 
-def close_build_later(state, project, build):
+def close_build_later(state, project, build, ended=False):
     """`finish`: every card of this build still waiting for the person is collected now (lane 19), so nothing pops up after the build and
-    each agent's `later --fork-id` gets an answer. -> the closed ones, for the finish answer."""
+    each agent's `later --fork-id` gets an answer. -> the closed ones, for the finish answer.
+    ended=True (what `finish` passes, after the record says finished) leaves a card another terminal asked after that finish."""
     key = builds_mod.safe(build)
     out = []
     for fid in _later_ids(state):
         job = state.read_json(_later_rel(fid), None) or {}
         if job.get("project") != project or (job.get("row") or {}).get("build") not in (key, build):
+            continue
+        if ended and not _build_finished(state, job):
             continue
         fd = _later_lock(state, fid)
         res = _close_unanswered(state, job, "the build finished before the person answered")
@@ -3759,7 +3769,7 @@ def _command(argv, runner, spawner):
                 raise ForkError(str(e))
         elif args.cmd == "finish":
             out = builds_mod.finish(state, args.project, args.build, _events(state))
-            closed = close_build_later(state, args.project, args.build)
+            closed = close_build_later(state, args.project, args.build, ended=True)
             if closed:
                 out["unanswered"] = closed
                 out["line"] += " %d card%s not answered (your guess stood)." % (len(closed), "" if len(closed) == 1 else "s")

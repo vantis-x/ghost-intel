@@ -191,7 +191,9 @@ also carries `loop_back`, the command to run once the note is applied (with `--b
 Lane 19: without `--before`, the picked option of the latest pick with a note (same project and build) is the before; with none, the card
 shows only the result, no slider. Either way the picture is drawn whole across the card, with the change outlined. A loop-back (or any card) left on
 "Decide later" is collected by `finish`: the finish answer lists it under `unanswered`, `later --fork-id` returns it with
-`action: "unanswered"` (your guess stood), and it never pops up after the build. `ask --section SELECTOR` frames every option on that
+`action: "unanswered"` (your guess stood), and it never pops up after the build. A finish closes only the cards asked before it:
+a card asked later under the same `--build` name (a second build, or a change with no new plan) waits for the person like any other,
+until that name finishes again. `ask --section SELECTOR` frames every option on that
 section of its page. `ghost-fork tour` opens one window of each kind with sample content and keeps the answers in a throwaway folder.
 Lane 19b: the `loop_back` command carries `--build` when the ask had one (run it as given, so `finish` collects it). A card left on
 "Decide later" or unanswered comes back at most 3 times, build or no build; then `later --fork-id` returns it as `unanswered`.

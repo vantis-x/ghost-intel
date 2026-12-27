@@ -71,6 +71,14 @@ def save(state, build, rec):
         state.write_json(_rel(build), rec)
 
 
+def finishes(rec):
+    """How many times this build name has been finished. A card keeps the count from when it was asked, so a finish closes only the
+    cards asked before it: a name used again keeps its new cards. A finish saved before the count existed is one."""
+    fin = rec.get("finished") if isinstance(rec, dict) else None
+    n = fin.get("n") if isinstance(fin, dict) else None
+    return (n if isinstance(n, int) and not isinstance(n, bool) and n > 0 else 1) if fin else 0
+
+
 def _text(line):
     return memory.as_text(line.get("text") if isinstance(line, dict) else line)
 
@@ -629,7 +637,7 @@ def finish(state, project, build, fork_rows):
     line = "Ghost Intel: build done. %s, %s.%s" % (", ".join(parts), review, _used_text(used))
     with state.lock():
         rec = load(state, build)
-        rec["finished"] = {"at": time.time(), "line": line, "used": [u["id"] for u in used]}
+        rec["finished"] = {"at": time.time(), "line": line, "used": [u["id"] for u in used], "n": finishes(rec) + 1}
         save(state, build, rec)
         ended = _remember_end(state, project, key, mine)
     return {"action": "finish", "build": build, "line": line, "asked": asked, "acted": acted, "decided": decided,
