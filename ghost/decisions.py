@@ -79,18 +79,29 @@ def _labels(state, project):
             and isinstance(rec.get("rounds"), list) for r in rec["rounds"] if isinstance(r, dict) and _txt(r.get("fork_id"))}
 
 
+def _descs(r):
+    """The model's reading of each option on this row: [] when the card was answered with no guess (the model was down or late)."""
+    pred = r.get("prediction")
+    descs = pred.get("descs") if isinstance(pred, dict) else None
+    return descs if isinstance(descs, list) else []
+
+
+def _shown(r):
+    """How many options the card showed: the ones saved on its row (a row that kept none: the model's readings of them)."""
+    opts = r.get("options")
+    return len(opts) if isinstance(opts, list) and opts else len(_descs(r))
+
+
 def _picks(state, project=None):
     """{fork_id: its last row} for every answered taste or refine pick (of `project`, when given). A card written twice is one card."""
     last = {}
     for r in state.read_jsonl("forks.jsonl"):
         if (project is not None and r.get("project") != project) or not _txt(r.get("fork_id")):
             continue
-        pred = r.get("prediction")
-        ch, descs = r.get("chosen"), pred.get("descs") if isinstance(pred, dict) else None
-        descs = descs if isinstance(descs, list) else []
+        ch = r.get("chosen")
         if r.get("event") == "fork" and r.get("fork_id") and \
                 r.get("action") == "asked" and (r.get("card") == "taste" or r.get("refine")) and isinstance(ch, int) and \
-                not isinstance(ch, bool) and 0 <= ch < len(descs):
+                not isinstance(ch, bool) and 0 <= ch < _shown(r):
             last.pop(r["fork_id"], None)
             last[r["fork_id"]] = r
         elif r.get("fork_id") in last and r.get("event") == "fork":
@@ -102,7 +113,8 @@ def _moved(learned, row):
     """The dials this pick's options differed on: the learn record's, else the ratings kept on the fork row; None = nothing to tell by."""
     if learned:
         return set(learned)
-    vecs = row["prediction"].get("option_dials")
+    pred = row.get("prediction")
+    vecs = pred.get("option_dials") if isinstance(pred, dict) else None
     try:
         got = dials_mod.in_play(vecs) if isinstance(vecs, list) and all(isinstance(v, dict) or v is None for v in vecs) else []
     except TypeError:                                  # a rating that is not a number: nothing to tell by
@@ -147,7 +159,9 @@ def _card(fid, r, said, learned, labels, born):
         return None, None                              # only the look: the finished page carries it
     label = labels.get(fid) if r.get("refine") else None
     line = {} if said or label else born.get(fid) or {}  # a refine says its label; its pick's line may be about his note
-    what = said["what"] if said else _short(label or memory.as_text(line.get("text")) or r["prediction"]["descs"][r["chosen"]])
+    descs = _descs(r)                                  # no guess, no reading: the pick is told only in words said or learned
+    read = descs[r["chosen"]] if r["chosen"] < len(descs) else ""
+    what = said["what"] if said else _short(label or memory.as_text(line.get("text")) or read)
     sec = memory.as_text(r.get("section")).strip()
     if not what:
         return None, None

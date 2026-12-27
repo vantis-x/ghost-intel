@@ -286,7 +286,9 @@ words for the same build twice keep one; said again with a new `--why`, the reas
 as changed (once, however many edits follow) and adds the new decision, retiring nothing (the old one may still stand for another
 choice). Two `--changes` about one choice on one build: only the newest stands. A choice the build did not carry over is refused,
 naming the ones it did. `--card`: right after a pick, that answered
-taste or refine card's decision in words (the newest words win; the card's project, no `--replaces` or `--changes`).
+taste or refine card's decision in words (the newest words win; the card's project, no `--replaces` or `--changes`). A card is
+answered when its `chosen` is one of the options saved on its fork row; a card answered with no guess (`prediction` null: the
+model was down or late) takes its words the same way, and is listed only once it has words (said here, or a line learned from it).
 `reused`: one fork of this build was built from decision `--from` instead of asked; the build must have a plan, and `--from` must be
 standing in the plan's project and come from an earlier page (a page's own decisions are never in its `decided_before`, and
 `reused` refuses them). A card written twice in the fork log is one decision (its last row).
