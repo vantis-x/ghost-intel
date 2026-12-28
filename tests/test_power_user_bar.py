@@ -94,8 +94,8 @@ class TestTwentySessions(HermeticCase):
             with open(os.path.join(self.work, name), "w") as f:
                 f.write(page(i + 1))
 
-    def run_bin(self, name, args, stdin=None, timeout=None):
-        return subprocess.run([os.path.join(REPO, "bin", name)] + args, cwd=self.work, env=self.env, input=stdin,
+    def run_bin(self, name, args, stdin=None, timeout=None, **env):
+        return subprocess.run([os.path.join(REPO, "bin", name)] + args, cwd=self.work, env=dict(self.env, **env), input=stdin,
                               capture_output=True, text=True, timeout=timeout or patient(240))
 
     def test_twenty_callers_hooks_and_a_sleep_at_once(self):
@@ -192,7 +192,6 @@ class TestTwentySessions(HermeticCase):
         return False
 
     def test_a_second_ask_behind_a_busy_picker_goes_away_cleanly(self):
-        self.env.update(GHOST_AWAY="1")
         holder = subprocess.Popen([sys.executable, "-c",
                                    "import fcntl,os,sys,time\nfrom ghost import window\nos.makedirs(window.cache_root(),exist_ok=True)\n"
                                    "fd=os.open(os.path.join(window.cache_root(),'picker.lock'),os.O_CREAT|os.O_RDWR)\n"
@@ -202,7 +201,9 @@ class TestTwentySessions(HermeticCase):
         self.addCleanup(holder.wait)
         self.addCleanup(holder.kill)
         self.assertEqual(holder.stdout.readline().strip(), "held")
-        p = self.run_bin("ghost-fork", ["ask", "--project", "busy", "--question", "q", "--options", "a.html", "b.html"])
+        # Only the ask behind the busy picker has the short wait: any ask that must be answered keeps setUp's long one, or a picker
+        # slow to start on a busy Mac is taken for a person who left.
+        p = self.run_bin("ghost-fork", ["ask", "--project", "busy", "--question", "q", "--options", "a.html", "b.html"], GHOST_AWAY="1")
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         out = json.loads(p.stdout)
         self.assertEqual(out["action"], "away")                          # never an error, never a wait on a person who is not there
@@ -222,7 +223,6 @@ class TestTwentySessions(HermeticCase):
     def test_a_killed_ask_with_its_picker_still_open_keeps_the_lock_until_the_picker_closes(self):
         hold = os.path.join(self.dir, "hold")
         open(hold, "w").close()                                          # the fake picker stays open until this file is removed
-        self.env.update(GHOST_AWAY="1")
         first = subprocess.Popen([os.path.join(REPO, "bin", "ghost-fork"), "ask", "--project", "k", "--question", "q", "--options", "a.html", "b.html"],
                                  cwd=self.work, env=self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         self.addCleanup(first.wait)
@@ -236,7 +236,8 @@ class TestTwentySessions(HermeticCase):
         first.send_signal(signal.SIGKILL)                                # the ask dies; its picker is still on screen
         first.wait()
         try:
-            p = self.run_bin("ghost-fork", ["ask", "--project", "k2", "--question", "q", "--options", "a.html", "b.html"], timeout=patient(25))
+            p = self.run_bin("ghost-fork", ["ask", "--project", "k2", "--question", "q", "--options", "a.html", "b.html"], timeout=patient(25),
+                             GHOST_AWAY="1")                             # the short wait is this ask's alone (see the busy-picker test)
         except subprocess.TimeoutExpired:                                # it opened its own picker and is sitting in it
             os.remove(hold)
             self.fail("a second picker opened while the first was still on screen")
