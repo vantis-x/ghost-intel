@@ -492,7 +492,8 @@ def learn_notes(state, project=None, limit=None):
     return out
 
 
-def learn(moment, prediction, click, project, state, descs=None, shown=None):
+def learn(moment, prediction, click, project, state, descs=None, shown=None, folder=None):
+    """folder = where the pick was made (intent.here()), for the project's intent file."""
     out = _learn(moment, prediction, click, project, state, descs, shown)
     if "skipped" not in out:
         try:                                   # lane 21a: a note left waiting (the closing card's) is learned by the next learn
@@ -501,7 +502,7 @@ def learn(moment, prediction, click, project, state, descs=None, shown=None):
             out["notes"] = {"learned": [], "failed": {"*": "%s: %s" % (type(e).__name__, e)}}
         try:                                   # lane 21d: enough evidence piled up -> the build writer rewrites the memory (one call)
             from . import reflect as reflect_mod
-            got = reflect_mod.maybe(state, project)
+            got = reflect_mod.maybe(state, project, folder)
             if got is not None:
                 out["reflect"] = got
         except Exception as e:                 # never fails the pick that was just learned

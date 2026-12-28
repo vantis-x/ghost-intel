@@ -4,7 +4,7 @@ Hermetic means: no network, no real `claude` call, no real window, and no read o
 Every test file imports from here, never from another test file.
 Run them from the repo root: all with `python3 -m unittest discover -s tests -t .`, one file with `python3 -m tests.test_page`.
 """
-import json, os, re, shutil, sys, tempfile, threading, unittest
+import contextlib, fcntl, json, os, re, shutil, sys, tempfile, threading, unittest
 from unittest import mock
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -80,6 +80,14 @@ class HermeticCase(unittest.TestCase):
         patch = mock.patch.dict(os.environ, hermetic_env(self.tmp), clear=True)
         patch.start()
         self.addCleanup(patch.stop)
+
+
+@contextlib.contextmanager
+def writer_locks(state):
+    """Mock locking without intercepting directory opens or closing made-up descriptors."""
+    with tempfile.TemporaryDirectory() as tmp, mock.patch.object(fcntl, "flock"), \
+            mock.patch.object(state, "path", side_effect=lambda *parts: os.path.join(tmp, *parts)):
+        yield
 
 
 class HeldPicker:
@@ -358,10 +366,10 @@ class ForkBase(Base):
         self._real = (predict_mod.predict, learn_mod.learn)
         real_learn = learn_mod.learn
 
-        def spy(moment, prediction, click, project, state, descs=None, shown=None):
+        def spy(moment, prediction, click, project, state, descs=None, shown=None, **kw):
             self.learned.append(click)
             self.learned_shown.append(shown)
-            return real_learn(moment, prediction, click, project, state, descs, shown)
+            return real_learn(moment, prediction, click, project, state, descs, shown, **kw)
         learn_mod.learn = spy
         self.sure = 40                 # under 50 = the gate always asks and shows all 4
 

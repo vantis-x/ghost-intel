@@ -156,8 +156,8 @@ class TestOffByDefault(Base):
         self.harbor()
         self.page()
         self.reply = answer(GOOD, [TWO])
-        with mock.patch.object(intent, "_folder", return_value=self.folder), mock.patch.object(intent, "_home", return_value=self.home):
-            reflect.run(self.state, "harbor-dashboard")
+        with mock.patch.object(intent, "_home", return_value=self.home):
+            reflect.run(self.state, "harbor-dashboard", folder=self.folder)
         self.assertEqual(len(self.calls), 1)
         self.assertIn("Make the day readable", self.project_text())
 

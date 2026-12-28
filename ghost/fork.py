@@ -1004,6 +1004,7 @@ def _show_and_learn(order, get_pred, moment, row, base, paths, htmls, n, questio
     """order = what is on screen, in this order (from the gate, or drawn from the fork id on the early path; never the given order).
     get_pred() = the finished prediction; called after the window answers and BEFORE the click is saved or learned."""
     order = list(order)
+    where = _pick_folder()
     row["ms"]["before_window"] = _ms(t_start)      # the dead air the user sits through before the window opens
     cards = (show or {}).get("options") or htmls
     shown = [cards[i] for i in order]
@@ -1036,12 +1037,26 @@ def _show_and_learn(order, get_pred, moment, row, base, paths, htmls, n, questio
     if not isinstance(win, dict):
         raise ForkError("the window gave no answer")
     if win.get("away") or win.get("later") or win.get("timed_out"):
-        return _go_away(win, wm, order, get_pred, moment, row, base, paths, n, project, fork_id, state, show, later_spawner,
+        return _go_away(win, wm, order, get_pred, moment, row, base, paths, n, project, fork_id, state, show, later_spawner, where,
                         finishes or 0)
-    return _take_click(win, order, get_pred, moment, row, base, paths, n, project, fork_id, state, spawner, show)
+    return _take_click(win, order, get_pred, moment, row, base, paths, n, project, fork_id, state, spawner, show, where)
 
 
-def _take_click(win, order, get_pred, moment, row, base, paths, n, project, fork_id, state, spawner, show):
+def _saved_folder(where):
+    """A pick's folder as a file gave it back: only the whole record counts. A bare path (an older or damaged file) is refused: read
+    again now it would describe whatever folder sits at that path today."""
+    ok = isinstance(where, dict) and isinstance(where.get("dir"), str) and all(type(where.get(k)) is int for k in ("dev", "ino"))
+    return where if ok else None
+
+
+def _pick_folder():
+    """With the intent files on: the folder the asking command stands in (intent.here), saved with the pick so the project's file is
+    written there and nowhere else. A background step never reads its own: that is the plugin's folder, or another project's."""
+    from ghost import intent
+    return intent.here() if intent.on() else None
+
+
+def _take_click(win, order, get_pred, moment, row, base, paths, n, project, fork_id, state, spawner, show, where=None):
     """The person answered the window: save the click, learn from it (inline, or handed to `spawner`), write the fork row."""
     pos = win.get("chosen")
     done = bool(win.get("done")) and bool((show or {}).get("done_label"))     # "This is it": no change wanted (learned as none of these)
@@ -1091,6 +1106,8 @@ def _take_click(win, order, get_pred, moment, row, base, paths, n, project, fork
         moment, click, order = _brain_view(moment, click, order)     # lane 19p: the learn reads the pick against the ones looked at most
     saved = {"fork_id": fork_id, "project": project, "moment": moment, "prediction": pred, "click": click,
              "shown": order, "tries": 0, "saved_at": time.time()}
+    if where:
+        saved["where"] = where
     if (show or {}).get("show_meta"):
         saved["show_meta"] = show["show_meta"]       # lane 19p: the record row (card "show") and the plain line are written after the learn
         saved["show_click"], saved["show_n"] = full_click, n
@@ -1106,7 +1123,7 @@ def _take_click(win, order, get_pred, moment, row, base, paths, n, project, fork
         try:
             if unsaved is None:
                 with llm_mod.hurry(GUESS_WAIT):      # an agent waits on this one: a model that is not answering costs seconds
-                    learned = learn_mod.learn(moment, pred, click, project, state, shown=order)
+                    learned = learn_mod.learn(moment, pred, click, project, state, shown=order, folder=where)
                 if saved.get("show_meta"):
                     _after_show_learn(state, saved, learned)
                 with state.lock():
@@ -1442,7 +1459,8 @@ def _guess(pred, show, n):
     return 0, "the first option (the brain had no prediction)"
 
 
-def _go_away(win, wm, order, get_pred, moment, row, base, paths, n, project, fork_id, state, show, later_spawner, finishes=0):
+def _go_away(win, wm, order, get_pred, moment, row, base, paths, n, project, fork_id, state, show, later_spawner, where=None,
+             finishes=0):
     """The person is away, or pressed "Decide later": answer the agent now with the best guess, keep the ask for later.
     finishes = how many times its build name had been finished when it was asked (builds.finishes)."""
     pred = get_pred()                                # finished, so the guess is the brain's; it never sees a click (there is none)
@@ -1459,6 +1477,8 @@ def _go_away(win, wm, order, get_pred, moment, row, base, paths, n, project, for
            # lane 20b review: a card that timed out is HELD until he opens it (the pill, `waiting --open`); it never comes back by
            # itself and has no background step, so it can never block or delay a new card. Decide later still rests and comes back.
            "held": not pressed, "not_before": now + (window_mod.later_rest() if pressed else LATER_MAX_AGE)}
+    if where:
+        job["where"] = where
     # lane 20b: a card that timed out does not pop straight back up (it held every card behind it): it waits in the list, the pill
     # at the top right says so, and `ghost-fork waiting --open` (a click on the pill) shows it again now. It still comes back by itself
     # after the rest (GHOST_LATER_REST), as Decide later does.
@@ -1713,7 +1733,7 @@ def run_later(state, fork_id, runner=None, spawner=None, timeout=None):
             row["guessed"] = job["guess"]
             row.setdefault("ms", {})["away_s"] = int(round(time.time() - job["created"]))
             out = _take_click(win, job["order"], lambda: job["pred"], job["moment"], row, base, job["paths"], job["n"], job["project"],
-                              fork_id, state, spawner, job["show"])
+                              fork_id, state, spawner, job["show"], _saved_folder(job.get("where")))
             _publish_late(state, job, out, ended)
             _waiting_changed(state)
             return "picked"
@@ -3324,7 +3344,8 @@ def run_pending(state, fork_id):
     if not p:
         return "gone"
     t = time.monotonic()
-    out = learn_mod.learn(p["moment"], p["prediction"], p["click"], p["project"], state, shown=p["shown"])
+    out = learn_mod.learn(p["moment"], p["prediction"], p["click"], p["project"], state, shown=p["shown"],
+                          folder=_saved_folder(p.get("where")))
     if p.get("show_meta"):
         _after_show_learn(state, p, out)
     ms = _ms(t)
@@ -3398,9 +3419,10 @@ def spawn_learn(state, fork_id):
 
 def spawn_reflect(state, project, build):
     """Lane 21d: start the build writer (ghost/reflect.py) and do not wait for it, like spawn_learn. He never waits on it."""
-    from ghost import intent             # lane 25: the intent writer runs after it and needs the project's folder (here: the cwd)
+    where = _pick_folder()               # lane 25: the intent writer runs after it and needs the folder this command stands in
     subprocess.Popen([sys.executable, "-m", "ghost.fork", "reflect", "--state", state.root, "--project", project] +
-                     (["--build", build] if build else []) + (["--dir", os.getcwd()] if intent.on() else []),
+                     (["--build", build] if build else []) +
+                     (["--dir-id", "%d:%d" % (where["dev"], where["ino"]), "--dir", where["dir"]] if where else []),
                      cwd=REPO, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                      start_new_session=True, close_fds=True)
 
@@ -3715,6 +3737,7 @@ def _command(argv, runner, spawner):
     rx.add_argument("--project", required=True)
     rx.add_argument("--build", default=None)
     rx.add_argument("--dir", default=None)               # lane 25: the project's folder, for the intent files (GHOST_INTENT_FILES)
+    rx.add_argument("--dir-id", default=None)            # that folder as the asking command saw it: "device:inode" (intent.here)
     au = sub.add_parser("autoseed", help=argparse.SUPPRESS)    # internal: what the SessionStart hook starts in the background
     au.add_argument("--project", required=True)
     au.add_argument("--dir", default="")
@@ -3837,7 +3860,9 @@ def _command(argv, runner, spawner):
                     pass                         # the next background learn reflects instead (reflect.maybe)
         elif args.cmd == "reflect":
             from ghost import reflect as reflect_mod
-            out = {"action": "reflect", "result": reflect_mod.run(state, args.project, args.build, folder=args.dir)}
+            ids = re.fullmatch(r"([0-9]{1,20}):([0-9]{1,20})", args.dir_id or "")
+            folder = {"dir": args.dir, "dev": int(ids.group(1)), "ino": int(ids.group(2))} if ids and args.dir else None
+            out = {"action": "reflect", "result": reflect_mod.run(state, args.project, args.build, folder=folder)}
         elif args.cmd == "plan":
             try:
                 out = builds_mod.plan(state, args.project, args.build, new=not args.change, sections=args.sections, kinds=args.kinds,

@@ -348,10 +348,19 @@ def writer_lock(state, wait):
     return fd
 
 
+def _capture(folder):
+    """A fresh path can change hands while the writer waits for the lock or the model."""
+    if isinstance(folder, str):
+        from . import intent
+        return intent.here(folder) if intent.on() else None
+    return folder
+
+
 def run(state, project, build=None, since=None, folder=None):
     """One reflect over a build (or over the project's picks since the last reflect). -> {"done": [...], "cards": n} or {"skipped": why}.
     Holds WRITER_LOCK for the whole run, and waits for a writer that is running. Lane 25: with GHOST_INTENT_FILES on, the intent writer
-    (ghost/intent.py) runs right after, still inside the lock; folder = the project's folder."""
+    (ghost/intent.py) runs right after, still inside the lock; folder = the project's folder (intent.write says what counts)."""
+    folder = _capture(folder)
     fd = writer_lock(state, wait=True)
     try:
         return _then_intent(state, project, _run(state, project, build, since, {}), folder)
@@ -405,20 +414,21 @@ def weight_since(state, project):
     return sum(NOTE_WEIGHT if learn_mod.clean_note(r.get("note")) else 1 for r in mine[cur:])
 
 
-def maybe(state, project):
+def maybe(state, project, folder=None):
     """Called at the end of a background learn: reflect when enough evidence piled up. Never raises: a failed reflect moves the cursor
     on (it is not retried on every pick) and says why in REFLECT_FILE. Never waits: while another writer runs it skips (that writer
-    claimed its rows before its call; what came after counts toward the next one)."""
+    claimed its rows before its call; what came after counts toward the next one). folder = where the learned pick was made (as run)."""
     claim, fd = {}, None
     try:
         if weight_since(state, project) < REFLECT_AT:
             return None
+        folder = _capture(folder)
         fd = writer_lock(state, wait=False)
         if fd is None:
             return {"skipped": "another memory writer is running"}
         if weight_since(state, project) < REFLECT_AT:          # the writer that just let go claimed these rows
             return None
-        return _then_intent(state, project, _run(state, project, None, None, claim))
+        return _then_intent(state, project, _run(state, project, None, None, claim), folder)
     except llm.CallCapReached:
         raise
     except Exception as e:

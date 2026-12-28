@@ -155,9 +155,9 @@ class TestKeys(CardBase):
         seen = []
         real = fork.learn_mod.learn
 
-        def spy(moment, prediction, click, project, state, descs=None, shown=None):
+        def spy(moment, prediction, click, project, state, descs=None, shown=None, **kw):
             seen.append(click)
-            return real(moment, prediction, click, project, state, descs, shown)
+            return real(moment, prediction, click, project, state, descs, shown, **kw)
         with mock.patch.object(fork.learn_mod, "learn", spy):
             self.run_cli("--card", "approve", "--project", "shop", "--question", "q")
         click = seen[-1]
@@ -216,9 +216,9 @@ class TestPickCardGuessPreselected(CardBase):
         seen = []
         real = fork.learn_mod.learn
 
-        def spy(moment, prediction, click, project, state, descs=None, shown=None):
+        def spy(moment, prediction, click, project, state, descs=None, shown=None, **kw):
             seen.append(click)
-            return real(moment, prediction, click, project, state, descs, shown)
+            return real(moment, prediction, click, project, state, descs, shown, **kw)
         with mock.patch.object(fork, "EARLY_WINDOW", False), mock.patch.object(fork.learn_mod, "learn", spy):
             _, out, win = self.run_cli("--card", "taste", "--project", "shop", "--question", "Which hero?", "--options", *self.pages,
                                        answer=answer)

@@ -10,12 +10,14 @@ The model writes the words; code decides what may stand: a card must be real (an
 be his note word for word; a general line's projects are counted from its cards; a line naming a color or a size is a choice, not
 intent; brand, emails, links, phones and names from his notes never reach the general file; hard caps; agents in use only.
 """
-import colorsys, fcntl, json, os, re, unicodedata
+import colorsys, fcntl, json, os, re, stat, unicodedata
 from . import adapters, learn as learn_mod, llm, memory, reflect
 
 FLAG = "GHOST_INTENT_FILES"
 PROJECT_MAX, GENERAL_MAX, LINES_MAX, GENERAL_LINES, EVIDENCE_MAX, UNKNOWN_MAX, OTHER_CARDS = 3000, 3000, 6, 8, 3, 4, 12
 DIR, LOCK = "intent", "intent.lock"
+NO_FOLDER = ("the project's own file was left alone: this update came with no folder that is provably this project's (none was "
+             "saved with the pick, it has moved since, or it holds another project's notes).")
 AGENTS_FLAG, GOAL_MAX, COPY = "GHOST_INTENT_AGENTS", 240, 20
 USER_FILES = {"claude": ("CLAUDE_CONFIG_DIR", ".claude", "CLAUDE.md", b""), "codex": ("CODEX_HOME", ".codex", "AGENTS.md", b""),
               "gemini": (None, ".gemini", "GEMINI.md", b""),
@@ -101,14 +103,131 @@ def _user_dir(agent, home=None):
     return os.path.join(home or _home(), sub)
 
 
-def _folder(state, project):
-    """The project's folder: where its first session started (seeds/<project>.json), else where the last write went."""
-    for rel in ("seeds/%s.json", DIR + "/%s.json"):
-        d = (state.read_json(rel % memory.safe_name(project), {}) or {})
-        d = d.get("dir") or d.get("folder")
-        if isinstance(d, str) and os.path.isdir(d):
-            return d
+def here(path=None):
+    """The folder this command stands in (or `path`), with what tells it from another folder put at that path later:
+    {"dir", "dev", "ino"}. None when it is no folder."""
+    try:
+        if path is None:                               # the folder itself first, then its name: a name read first can be reused
+            s, d = os.stat("."), os.getcwd()           # by another folder before it is looked at
+            s = s if os.path.samestat(s, os.stat(d)) else None
+        else:
+            d = os.path.abspath(path) if isinstance(path, str) and path else None
+            s = os.stat(d) if d else None
+    except (OSError, ValueError):
+        return None
+    return {"dir": d, "dev": s.st_dev, "ino": s.st_ino} if s and stat.S_ISDIR(s.st_mode) else None
+
+
+def _identity(where):
+    if isinstance(where, dict) and all(type(where.get(k)) is int for k in ("dev", "ino")):
+        return where["dev"], where["ino"]
     return None
+
+
+def _same(where):
+    """A remembered path can now lead to a different project."""
+    identity = _identity(where)
+    d = where.get("dir") if identity else None
+    return d if isinstance(d, str) and os.path.isabs(d) and _identity(here(d)) == identity else None
+
+
+def _claims(state):
+    """A pre-upgrade path can rule a folder out, but cannot establish ownership."""
+    d, out = state.path(DIR), {}
+    names = {n.removesuffix(".prev") for n in os.listdir(d)} if os.path.isdir(d) else set()
+    for n in sorted(names):
+        if not n.endswith(".json") or n == "general.json":
+            continue
+        rec = state.read_json("%s/%s" % (DIR, n), {})
+        if not isinstance(rec, dict):
+            continue
+        where = rec.get("where")
+        path = where.get("dir") if isinstance(where, dict) else None
+        if isinstance(path, str) and os.path.isabs(path):
+            out[n[:-5]] = where
+        elif isinstance(rec.get("folder"), str) and os.path.isabs(rec["folder"]):
+            out[n[:-5]] = {"dir": rec["folder"]}
+    return out
+
+
+def _block_owners(folder):
+    """The active agent may have changed since the last project block was written."""
+    owners = set()
+    for rel, _ in adapters.AGENTS.values():
+        if not os.path.lexists(os.path.join(folder, rel)):
+            continue
+        data = adapters._read(adapters._resolve(folder, rel)) or b""
+        span = adapters._span(data, *marks("project"))
+        if span:
+            block = data[slice(*span)].decode("utf-8", "replace")
+            for name in re.findall(r"^# ([^\r\n]+): project intent[ \t]*\r?$", block, re.M):
+                owners.add(memory.safe_name(name))
+    return owners
+
+
+def _renamed(me, current, owners, claims):
+    """A folder-named project can change its name when the very same directory moves."""
+    if len(owners) != 1 or me in claims or memory.safe_name(os.path.basename(current["dir"])) != me:
+        return False
+    name = next(iter(owners))
+    before = claims.get(name)
+    return (_identity(before) == _identity(current) and not _same(before)
+            and memory.safe_name(os.path.basename(before["dir"])) == name)
+
+
+def _place(pick, project, claims):
+    """Prefer a verified home. After a move or upgrade, find it again above the pick or skip the project file."""
+    me = memory.safe_name(project)
+    own = claims.get(me)
+    current = own if _same(own) else pick
+    if not _same(current):
+        return None
+    reserved = set()
+    for name, record in claims.items():
+        if name != me:
+            other = record if _identity(record) else here(record["dir"])
+            if _same(other):
+                reserved.add(_identity(other))
+    try:
+        while current:
+            folder = current["dir"]
+            if _identity(current) in reserved:
+                return None
+            owners = _block_owners(folder)
+            if owners - {me}:
+                return current if _renamed(me, current, owners, claims) else None
+            if me in owners or _identity(current) == _identity(own):
+                return current
+            parent = os.path.dirname(os.path.realpath(folder))
+            if parent == folder or os.path.exists(os.path.join(folder, ".git")):
+                return None if own else pick
+            current = here(parent)
+    except (OSError, ValueError, adapters.Refused):
+        return None
+    return None
+
+
+def _hold(where):
+    """An open descriptor of where's folder, or None. Unlike a path it stays that folder whatever is renamed around it; adapters.put
+    writes through it, so a folder swapped in at the path during a write gets nothing."""
+    d = _same(where)
+    try:
+        fd = os.open(d, os.O_RDONLY | os.O_DIRECTORY) if d else None
+    except OSError:
+        return None
+    if fd is not None and not _at(fd, d, where):
+        os.close(fd)
+        return None
+    return fd
+
+
+def _at(fd, path, where):
+    """Is the held folder the recorded one, and is it still what `path` leads to?"""
+    try:
+        s = os.fstat(fd)
+        return [s.st_dev, s.st_ino] == [where["dev"], where["ino"]] and os.path.samestat(s, os.stat(path))
+    except (OSError, ValueError, TypeError):
+        return False
 
 
 def _sid(pid):
@@ -574,14 +693,28 @@ def _check(out):
 
 def write(state, project, folder=None, home=None, ask=None):
     """One writer call for this project: both files rewritten from the evidence, verified, rendered under the caps, and put in the
-    agent files in use. -> {"project": [...], "general": [...], "calls": 1, ...}, {"skipped": why} or {"failed": why}."""
+    agent files in use. -> {"project": [...], "general": [...], "calls": 1, ...}, {"skipped": why} or {"failed": why}.
+    folder = where the asking command stood: a path the caller stands in now, or here()'s answer saved with a pick. _place says which
+    folder that means; with none, no page is read and no project file is written ("folder" in the answer says so)."""
+    pick = folder if isinstance(folder, dict) else here(folder) if folder else None    # a path: the caller stands in it now
+    where = _place(pick, project, _claims(state))
+    pin = _hold(where)
+    try:
+        return _write(state, project, where if pin is not None else None, pin, home, ask)
+    finally:
+        if pin is not None:
+            os.close(pin)
+
+
+def _write(state, project, where, pin, home, ask):
+    """write() once the folder is settled: where = its record and pin = its open descriptor, or both None."""
     ev = evidence(state)
     goals = stated_goals(state)
     said, every = goals.get(project) or [], [s for v in goals.values() for s in v]
     mine = [c for c in ev.values() if c["project"] == project]
     if not mine:
         return {"skipped": "no cards for this project"}
-    folder = folder or _folder(state, project)
+    folder = where["dir"] if where else None
     try:
         facts = brand(folder)
     except Exception:                                  # a page it cannot read is no page: the intent is still written
@@ -616,14 +749,22 @@ def write(state, project, folder=None, home=None, ask=None):
     fd = os.open(state.path(LOCK), os.O_CREAT | os.O_RDWR, 0o600)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX)                     # one writer at a time: two agents at once never lose a block
-        state.write_json("%s/%s.json" % (DIR, memory.safe_name(project)), dict(p, folder=folder, look=looks[project], fonts=fonts,
-                                                                                    seen=max(c["id"] for c in mine)))   # lane 30: picks after it are newer
+        claims = _claims(state)                        # a different project could have claimed the folder during the model call
+        if where and _place(where, project, claims) != where:
+            where = folder = None
+        kept = where or claims.get(memory.safe_name(project))
+        state.write_json("%s/%s.json" % (DIR, memory.safe_name(project)),
+                         dict(p, folder=_same(kept), where=kept, look=looks[project], fonts=fonts,
+                              seen=max(c["id"] for c in mine)))   # lane 30: picks after it are newer
         state.write_json(DIR + "/general.json", g)
+        folder = folder if folder and _at(pin, folder, where) else None     # again, last: the model call and the saves took time
         agents = _agents(folder, home)
-        res = {"project": [adapters.put(folder, adapters.AGENTS[a][0], adapters.AGENTS[a][1], "project-intent", ptext)
+        res = {"project": [adapters.put(folder, adapters.AGENTS[a][0], adapters.AGENTS[a][1], "project-intent", ptext, pin=pin)
                            for a in agents] if folder else [],
                "general": [adapters.put(_user_dir(a, home), USER_FILES[a][2], USER_FILES[a][3], "general-intent", gtext)
                            for a in agents]}
+        if not folder:
+            res["folder"] = NO_FOLDER
         if not agents:
             res["agents"] = "%s=%r leaves no agent in use: no agent file was written" % (AGENTS_FLAG, os.environ.get(AGENTS_FLAG))
     finally:

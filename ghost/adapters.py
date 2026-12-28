@@ -18,7 +18,7 @@ Safety, the way a careful engineer would want it in someone else's repo:
 - a file over MAX_BYTES, or with a broken block (a start without its end, two starts), is refused and left alone.
 Nothing here makes a model call.
 """
-import os, shutil, stat, tempfile
+import contextlib, os, stat, tempfile
 
 from ghost import page
 
@@ -65,13 +65,18 @@ def _resolve(folder, rel):
     return real
 
 
-def _read(real):
-    if not os.path.exists(real):
+def _read(real, pin=None):
+    try:
+        fd = os.open(real if pin is None else os.path.basename(real), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=pin)
+    except FileNotFoundError:
         return None
-    if os.path.getsize(real) > MAX_BYTES:
-        raise Refused("%s is over %d bytes" % (real, MAX_BYTES))
-    with open(real, "rb") as f:
-        return f.read()
+    with os.fdopen(fd, "rb") as f:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise Refused("%s is not a plain file" % real)
+        data = f.read(MAX_BYTES + 1)
+        if len(data) > MAX_BYTES:
+            raise Refused("%s is over %d bytes" % (real, MAX_BYTES))
+        return data
 
 
 def _span(data, start=START, end=END):
@@ -98,24 +103,63 @@ def block(state, project):
     return START + b"\n" + NOTE + b"\n" + text.rstrip(b"\n") + b"\n" + END + b"\n"
 
 
-def _write(real, data):
-    """Temp file in the same folder, flushed to disk, then moved over the real file (atomic). Keeps the old file's permissions."""
-    folder = os.path.dirname(real)
-    mode = stat.S_IMODE(os.stat(real).st_mode) if os.path.exists(real) else None
-    fd, tmp = tempfile.mkstemp(dir=folder, prefix="." + os.path.basename(real) + ".", suffix=".tmp")
+def _held(pin, folder):
+    """pin = an open descriptor of the folder the caller checked (None = no such check). Refused once `folder` leads elsewhere."""
+    if pin is not None and not os.path.samestat(os.fstat(pin), os.stat(folder)):
+        raise Refused("%s is no longer the folder that was checked" % folder)
+
+
+@contextlib.contextmanager
+def _parent(pin, root, real):
+    """A nested rule or an internal link can put the file several folders below the held project."""
+    with contextlib.ExitStack() as opened:
+        if pin is not None:
+            _held(pin, root)
+            folder = os.path.dirname(real)
+            if not _inside(root, folder):
+                raise Refused("%s leads out of %s through a link" % (real, root))
+            for part in os.path.relpath(folder, root).split(os.sep):
+                if part == ".":
+                    continue
+                try:
+                    os.mkdir(part, dir_fd=pin)
+                except FileExistsError:
+                    pass
+                pin = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=pin)
+                opened.callback(os.close, pin)
+        yield pin
+
+
+def _temporary(folder, name, pin):
+    if pin is None:
+        return tempfile.mkstemp(dir=folder, prefix="." + name + ".", suffix=".tmp")
+    _held(pin, folder)
+    tmp = ".%s.%s.tmp" % (name, os.urandom(8).hex())
+    return os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=pin), tmp
+
+
+def _write(real, data, pin=None, root=None):
+    """Create, replace and clean up against the same open directory, even if its name is reused."""
+    folder, name = os.path.dirname(real), os.path.basename(real)
+    target = real if pin is None else os.path.relpath(real, root)
+    if pin is not None and target != name:
+        raise Refused("%s leads out of %s through a link" % (real, root))
+    try:
+        mode = stat.S_IMODE(os.stat(target, dir_fd=pin, follow_symlinks=False).st_mode)
+    except FileNotFoundError:
+        mode = None
+    fd, tmp = _temporary(folder, name, pin)
     try:
         with os.fdopen(fd, "wb") as f:
             f.write(data)
             f.flush()
             os.fsync(f.fileno())
-        if mode is not None:
-            os.chmod(tmp, mode)
-        else:
-            os.chmod(tmp, 0o666 & ~_umask())
-        os.replace(tmp, real)
-    finally:
-        if os.path.exists(tmp):
-            os.remove(tmp)
+            os.fchmod(f.fileno(), mode if mode is not None else 0o666 & ~_umask())     # the open file, not its path
+        os.replace(tmp, target, src_dir_fd=pin, dst_dir_fd=pin)
+    except BaseException:
+        with contextlib.suppress(FileNotFoundError):
+            os.remove(tmp, dir_fd=pin)
+        raise
 
 
 def _umask():
@@ -124,16 +168,25 @@ def _umask():
     return m
 
 
-def _install_one(agent, folder, new_block, rel=None, head=b"", marks=(START, END)):
+def _install_one(agent, folder, new_block, rel=None, head=b"", marks=(START, END), pin=None):
     if rel is None:
         rel, head = AGENTS[agent]
-    real = _resolve(folder, rel)
-    old = _read(real)
-    if old is None:
+    _held(pin, folder)
+    root = os.path.realpath(folder)
+    real = _resolve(root, rel)
+    if pin is None and not os.path.exists(real):
         os.makedirs(os.path.dirname(real), exist_ok=True)
-        if not _inside(os.path.realpath(folder), os.path.realpath(os.path.dirname(real))):   # a folder made on the way, then linked out
+        if not _inside(root, os.path.realpath(os.path.dirname(real))):   # a folder made on the way, then linked out
             raise Refused("%s leads out of %s through a link" % (rel, folder))
-        _write(real, head + new_block)
+    with _parent(pin, root, real) as parent:
+        return _install_at(real, new_block, head, marks, parent)
+
+
+def _install_at(real, new_block, head, marks, pin):
+    folder = os.path.dirname(real)
+    old = _read(real, pin)
+    if old is None:
+        _write(real, head + new_block, pin, folder)
         return "installed"
     span = _span(old, *marks)
     if span is None:
@@ -147,10 +200,13 @@ def _install_one(agent, folder, new_block, rel=None, head=b"", marks=(START, END
         return "unchanged"
     if len(data) > MAX_BYTES:
         raise Refused("%s would pass %d bytes" % (real, MAX_BYTES))
-    bak = real + BACKUP_SUFFIX
-    if span is None and old.strip() and not os.path.lexists(bak):
-        shutil.copyfile(real, bak)                                   # one time, before the first block goes into someone's file
-    _write(real, data)
+    if span is None and old.strip():
+        bak = (real if pin is None else os.path.basename(real)) + BACKUP_SUFFIX
+        with contextlib.suppress(FileExistsError):
+            fd = os.open(bak, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o666, dir_fd=pin)
+            with os.fdopen(fd, "wb") as f:
+                f.write(old)
+    _write(real, data, pin, folder)
     return status
 
 
@@ -202,9 +258,9 @@ def marks(tag):
     return b"<!-- ghost-intel:%s:start -->" % tag.encode(), b"<!-- ghost-intel:%s:end -->" % tag.encode()
 
 
-def put(folder, rel, head, tag, text):
+def put(folder, rel, head, tag, text, pin=None):
     """Lane 25: write text into the named block of folder/rel, with every safety of install (links, atomic, one backup, size, broken
-    blocks); nothing outside the block changes. -> {"file", "status"[, "why"]}."""
+    blocks); nothing outside the block changes. -> {"file", "status"[, "why"]}. pin: see _held."""
     start, end = marks(tag)
     body = text.encode("utf-8").rstrip(b"\n")
     note = b"<!-- Written by Ghost Intel. Rewritten as you build; edit outside this block. -->"
@@ -213,6 +269,6 @@ def put(folder, rel, head, tag, text):
         if b"<!-- ghost-intel" in body:
             raise Refused("the text holds a block marker")
         blk = start + b"\n" + note + b"\n" + body + b"\n" + end + b"\n"
-        return {"file": path, "status": _install_one(None, folder, blk, rel, head, (start, end))}
+        return {"file": path, "status": _install_one(None, folder, blk, rel, head, (start, end), pin)}
     except (Refused, OSError) as e:
         return {"file": path, "status": "refused", "why": str(e)}
