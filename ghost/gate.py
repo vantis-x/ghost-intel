@@ -11,6 +11,7 @@ No fixed count of calls before it may act. ONE continuous number, the chance its
     means "guess blind", and a brain whose claims keep failing is pulled back to what it really scores.
 Every click moves the evidence and the record, so the number moves on every click, and asking drops as soon as it knows enough,
 at click 3 or click 30.
+A record that did not read whole never acts (record_gap): the row that is missing may be the correction.
 How many options to show comes from the same number: unsure shows the most, then fewer, then it acts. `wanted_n` = how many it would
 have liked to show if the window allowed more than WINDOW_MAX.
 Being torn is a prediction target too: when it expects the user to be torn between its top two, it asks even at a fairly high chance
@@ -18,7 +19,7 @@ Being torn is a prediction target too: when it expects the user to be torn betwe
 """
 import math, random
 
-from . import dials as dials_mod, k1 as k1_mod, learn as learn_mod, memory, predict as predict_mod
+from . import blind, dials as dials_mod, k1 as k1_mod, learn as learn_mod, memory, predict as predict_mod
 
 Z = 1.645              # the lower bound is a 95 percent one-sided bound: a run of lucky picks must not reach the bar
 NEED = 0.70            # lower bound of the chance it is right has to clear this (the one bar)
@@ -39,6 +40,8 @@ WANT_MAX = 8           # with no evidence at all, how many it would like to show
 WANT_SHRINK = 2.0      # evidence at which that wish has halved
 COVER = 0.85           # show enough options that the shown ones hold this much of the chance
 BANDS = (90, 80, 70, 60, 50, 0)     # only for reading the record by band in stats and tests; the gate never uses bands
+RECORD = "record.jsonl"  # every finished call of every project, right or wrong: what record_check reads
+ESTIMATES_WITH_CLAIM = ("chance", "chance_low", "wanted_n", "torn_expected")
 K1_ACT = 0.9           # the tested acting line for K1 (ghost/k1.py). Only logged: it decides nothing here
 
 
@@ -63,8 +66,70 @@ def wilson_lower(hits, n, z=Z):
     return (c - m) / (1 + z * z / n)
 
 
+def _percent(value):
+    return type(value) in (int, float) and 0 <= value <= 100
+
+
+def _claim(r):
+    claim = r.get("claim", r["sure"])
+    # learn() also accepts a prediction made without the gate. It writes all the gate's estimates as null together.
+    if claim is None and all(k in r and r[k] is None for k in ESTIMATES_WITH_CLAIM):
+        return r["sure"]
+    return claim
+
+
+def _intact(r):
+    sure, right, project = r.get("sure"), r.get("right"), r.get("project")
+    predicted, chosen = r.get("predicted"), r.get("chosen")
+    if not isinstance(project, str) or not project.strip():
+        return False
+    if sure is None and right is None:
+        # A show, closing card or collected pick can have a choice without a prediction.
+        return "chosen" in r and predicted is None and not any(k in r for k in ("claim", "used", "evidence", "overrode"))
+    if not isinstance(right, bool) or (right and r.get("overrode")):
+        return False
+    if "claim" not in r and any(k in r for k in ESTIMATES_WITH_CLAIM):
+        return False
+    weight_n = _n_of(r)
+    n = r.get("n", weight_n)
+    if type(n) is not int or not 1 <= n <= len(blind.LABELS) or weight_n > len(blind.LABELS):
+        return False
+    order = r.get("blind_order")
+    if isinstance(order, list) and len(order) != n:
+        return False
+    for pick in (predicted, chosen):
+        if pick is not None and (type(pick) is not int or not 0 <= pick < n):
+            return False
+    if predicted is not None and "chosen" in r and right != (chosen == predicted):
+        return False
+    if right and sure is None:
+        return True
+    if not _percent(sure) or not _percent(_claim(r)):
+        return False
+    # A learned call records its source with its evidence. Older calls and a plain undo can have neither.
+    if "evidence" in r:
+        used, evidence = r.get("used"), r["evidence"]
+        if type(evidence) not in (int, float) or not 0 <= evidence < math.inf:
+            return False
+        if not isinstance(used, str) or not used.strip() or (used == "guess" and evidence):
+            return False
+    return True
+
+
+def _read_record(state, project):
+    """Score only intact calls. Damage can hide the project itself, so check before filtering by project."""
+    rows, damaged = [], []
+    for i, r in enumerate(state.read_jsonl(RECORD), 1):
+        if not _intact(r):
+            pid = r.get("pick_id") or r.get("kept_for")
+            damaged.append((i, pid if isinstance(pid, str) else None))
+        elif r.get("project") == project and r.get("sure") is not None:
+            rows.append(r)
+    return rows, damaged
+
+
 def record_rows(state, project):
-    return [r for r in state.read_jsonl("record.jsonl") if r.get("project") == project and r.get("sure") is not None]
+    return _read_record(state, project)[0]
 
 
 def record_at(state, project, sure):
@@ -73,6 +138,30 @@ def record_at(state, project, sure):
     b = band_of(sure)
     rows = [r for r in record_rows(state, project) if band_of(r["sure"]) == b]
     return len(rows), sum(1 for r in rows if r["right"])
+
+
+def record_gap(state, damaged):
+    """Why it asks though the claim clears the bar, or None when the record read whole. A row that could not be read may be a
+    correction, and without it the same claim scores higher: damage must never be what carries a call over the bar."""
+    copies = state.set_aside(RECORD)
+    if copies is None:
+        return ("the state folder could not be listed, so a damaged part of the record of right and wrong may be set aside in it: "
+                "it asks until the folder can be read")
+    if copies:
+        more = " and %d more" % (len(copies) - 1) if len(copies) > 1 else ""
+        return ("a damaged part of the record of right and wrong was set aside as %s%s and a correction may be in it, so it asks. "
+                "To let it decide alone again, put any line you can mend back into %s, then move every such copy out of %s"
+                % (copies[0], more, RECORD, state.root))
+    if RECORD in state.damaged:
+        return ("the record of right and wrong (%s) could not be read whole this time and a correction may be in the part that is "
+                "missing, so it asks" % RECORD)
+    if damaged:
+        n, pid = damaged[0]
+        more = " and %d more" % (len(damaged) - 1) if len(damaged) > 1 else ""
+        return ("row %d of the record of right and wrong%s%s could not be read whole this time, "
+                "and it may be a correction, so it asks. To let it decide alone again, mend or take out "
+                "each such row of %s in %s" % (n, " (pick %s)" % pid[:60] if pid else "", more, RECORD, state.root))
+    return None
 
 
 def choose_shown(prediction, n, k):
@@ -127,14 +216,16 @@ def record_check(state, project, claim_lift):
     """What the record says about a call that claims this lift in this project: its past calls are weighted by how close their own
     claimed lift was (a smooth kernel, KERNEL wide: no bands, no minimum count), and scored by the lift they really had (right = 1,
     wrong = below a coin). -> (weight of record, lift it really had among it, calls, right)"""
-    rows = record_rows(state, project)
+    return _score_record(record_rows(state, project), claim_lift)
+
+
+def _score_record(rows, claim_lift):
     kw = ko = 0.0
     for i, r in enumerate(rows):
         if r.get("used") in (None, "guess") or r.get("evidence") == 0:
             continue                              # a blind guess, or a row from before any call said what it rested on, says nothing about a call with evidence behind it
         n = _n_of(r)
-        c = r.get("claim")
-        c = float(c if c is not None else r["sure"]) / 100.0
+        c = _claim(r) / 100.0
         k = math.exp(-((lift(c, n) - claim_lift) / KERNEL) ** 2) * 0.5 ** ((len(rows) - 1 - i) / RECORD_HALF_LIFE)
         kw += k
         ko += k * lift(1.0 if r.get("right") else 0.0, n)
@@ -193,7 +284,8 @@ def estimate(pred, n, state, project):
     if pred.get("conflict"):
         p = 1.0 / n + (p - 1.0 / n) * CONFLICT          # a line and the dials pulling apart: halfway back to a coin flip
     lp = lift(p, n) if n >= 2 else 0.0
-    kw, real, calls, right = record_check(state, project, lp)
+    rows, damaged = _read_record(state, project)
+    kw, real, calls, right = _score_record(rows, lp)
     if ev <= 0:                                   # nothing behind this call: it is a coin flip, whatever other calls did. Never acts.
         kw = real = 0.0
     a = min(ev, CLAIM_W) + CLAIM_PRIOR
@@ -225,7 +317,7 @@ def estimate(pred, n, state, project):
     unsure = int(math.ceil(WANT_MAX * WANT_SHRINK / (ev + WANT_SHRINK)))
     wanted = max(2, k, unsure)
     return {"chance": chance, "claim": p, "low": low, "evidence": round(ev, 2), "record_weight": round(kw, 2), "calls": calls, "right": right,
-            "wanted_n": wanted, "torn_expected": torn, "why_torn": why_torn}
+            "wanted_n": wanted, "torn_expected": torn, "why_torn": why_torn, "damaged_rows": damaged}
 
 
 def gate(moment, project, state, prediction=None):
@@ -248,6 +340,9 @@ def gate(moment, project, state, prediction=None):
         action, why = "ask", "%s: clears %d, but it expects you to be torn (%s), so it asks" % (said, int(100 * NEED), e["why_torn"])
     else:
         action, why = "ask", "%s: under %d, asks" % (said, int(100 * NEED))
+    gap = record_gap(state, e["damaged_rows"]) if action == "act" else None
+    if gap:
+        action, why = "ask", "%s: clears %d, but %s" % (said, int(100 * NEED), gap)
     wanted = 1 if action == "act" else e["wanted_n"]
     k = max(1, min(n, WINDOW_MAX, wanted))
     if action == "ask" and e["torn_expected"] and n >= 2:

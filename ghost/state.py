@@ -30,6 +30,7 @@ _LOCKS, _LOCKS_GUARD = {}, threading.Lock()     # one lock per folder in this pr
 KEEPS_GOOD = ("sheet.json", "lean/", "builds/", "intent/")   # memory, build and intent files: a JSON object each, with a last good copy (.prev)
 DIR_MODE, FILE_MODE = 0o700, 0o600   # lane 36: everything under the state root is the user's alone, whatever the umask
 TIGHTENED = "private.json"           # lane 36: the record that a state tree made before that was made private, once
+ASIDE = ".damaged-"                  # <name>.damaged-<time>: the untouched bytes of a file or log that could not be read
 
 
 class StateNameError(ValueError):
@@ -219,7 +220,7 @@ class State:
 
     def _aside(self, p, how):
         """<p>.damaged-<time>, a name nobody has taken (a clock set back cannot make two the same). None when it cannot be made."""
-        base = "%s.damaged-%s" % (p, time.strftime("%Y%m%d-%H%M%S"))
+        base = "%s%s%s" % (p, ASIDE, time.strftime("%Y%m%d-%H%M%S"))
         for i in range(100):
             aside = base if not i else "%s-%d" % (base, i)
             try:
@@ -230,6 +231,17 @@ class State:
             except OSError:
                 return None
         return None
+
+    def set_aside(self, rel):
+        """The copies of `rel` set aside as damaged that are still in its folder, by name: rows it lost may be in them. None when
+        the folder cannot be listed, so "none seen" is never taken for "none there"."""
+        p = self.path(rel)
+        try:
+            return sorted(n for n in os.listdir(os.path.dirname(p)) if n.startswith(os.path.basename(p) + ASIDE))
+        except FileNotFoundError:
+            return []
+        except OSError:
+            return None
 
     def write_json(self, rel, obj):
         """Saved whole (temp file, then rename), with the old file's permissions. The write rule (_clear) runs first; a memory, build or
@@ -275,21 +287,29 @@ class State:
             finally:
                 os.close(fd)
 
+    def _read_log(self, rel, p):
+        try:
+            return _parse(p)
+        except OSError as e:                     # a folder, a pipe or a device in its place: never opened as a log
+            self._said(rel, "%s is not a file that can be read (%s), so it was skipped." % (rel, (e.strerror or "").lower()))
+            return [], [], 0
+
     def read_jsonl(self, rel):
         """Every row that reads. A damaged line (half written, cut inside a character, not JSON) is skipped and counted, and the file
         is cleaned once under the lock: its bytes as they were are kept as <name>.damaged-<time> (a hard link, no copy)."""
         p = self.path(rel)
-        if not os.path.lexists(p):
-            return []
         try:
-            rows, good, bad = _parse(p)
-        except OSError as e:                     # a folder, a pipe or a device in its place: never opened as a log
-            self._said(rel, "%s is not a file that can be read (%s), so it was skipped." % (rel, (e.strerror or "").lower()))
+            os.lstat(p)
+        except (FileNotFoundError, NotADirectoryError, ValueError):
+            return []                            # not there: an empty log
+        except OSError as e:                     # a disk error or no permission: it may be there, so it is never taken for empty
+            self._said(rel, "%s could not be looked up (%s), so it was skipped." % (rel, (e.strerror or "").lower()))
             return []
+        rows, good, bad = self._read_log(rel, p)
         if not bad:
             return rows
         with self.lock():
-            rows, good, bad = _parse(p)
+            rows, good, bad = self._read_log(rel, p)
             if bad:
                 aside = self._aside(p, os.link)
                 if aside:

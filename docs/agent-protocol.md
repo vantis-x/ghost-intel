@@ -354,7 +354,11 @@ End your report with `line`. It says "review NOT done yet" when neither satisfie
 - `trouble` (any answer, lane 35): one plain line about something that went wrong but did not stop the card: no guess this time (the
   model is down, out of usage, slow past `GHOST_GUESS_WAIT` seconds, default 8, or answered nonsense), a damaged file that was set
   aside as `<name>.damaged-<time>` with every byte kept, a pick kept to be learned later. Tell the person once; the pick is still right
-  to use. Each damaged file is said once, not on every card.
+  to use. Each damaged file is said once, not on every card. One damaged file changes what happens next: while `record.jsonl` could not be
+  read whole, or a copy of it set aside as `record.jsonl.damaged-<time>` is still in the state folder, no fork is answered with
+  `action: act`. Every one is asked, and its `why` names the copy and says how to end it (put back any line that can be mended, then
+  move the copy out of the state folder). The same holds while a row of `record.jsonl` that is not marked right no longer says all
+  of `project`, `sure` and `right`: `why` names the row to mend or take out. Tell the person; move or edit nothing until they say so.
 - `saved: false` (lane 35): the memory folder could not be written (full disk, read only). The pick in the answer is still the
   person's: use it. It will not be learned; `trouble` says why. The final review (`satisfied`) answers the same way: its `action`,
   `section` and `note` are the person's, so act on them and do not show the review again for that answer. `finish` can then say
