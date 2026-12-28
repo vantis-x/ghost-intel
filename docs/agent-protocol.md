@@ -166,6 +166,7 @@ ghost-fork ask --card taste   --project shop --question "Which pricing page?" --
 - Sizes: ship, rename, approve = a small window top right; compare, review, assign = medium (picture left, steps right); taste = large.
 - Choices: each card has its own two (hold on the left, action on the right): Not yet / Ship it, Keep it / Rename it (Keep <old> / Rename it with `--old`), Hold off / Approve,
   Undo it / Looks good, Needs work / Send notes. `--choices "A,B"` sets your own (2 to 4, left to right, action last).
+  Each one is a button on the card; keep them to a few words, a long one is cut with "..." when the row is full.
 - Keys: 1 to 4 follow screen order (1 = left), Enter is the action, Space or Esc is Later. A card never takes a key from another
   app: its keys work only after the person clicks the card (a click on a choice answers it at once). Word cards take no `--options` (the command refuses them); pages go on `--card taste`.
 - Pick cards (taste, refine, show, satisfied) still always ask. When the brain's guess is known before the window opens, that build is

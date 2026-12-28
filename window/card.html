@@ -184,6 +184,8 @@ b.em{color:var(--txt);font-weight:650}
 /* lane 22b: "Looks good, and also..." comes after the main yes in the page (the yes is the first button named Looks good) and is drawn
    just left of it: the main yes stays on the far right (the owner's rule, 2026-12-11) */
 .macts [data-also]{order:1}.macts .btn.on[data-choice]{order:2}
+/* three or four choices with long words: the holds give way (their words end in ...) so the action never leaves the card */
+.macts .btn[data-choice]{min-width:0}
 /* lane 22b: the card stepped aside for the page he opened: a compact strip with the question and the answer keys (GHOST.aside) */
 body.aside #root>:not([data-strip]){display:none}
 .win.strip{display:flex;align-items:center;gap:16px;width:min(720px,calc(100vw - 2 * var(--m)));padding:12px 12px 12px 18px;border-radius:18px}
@@ -415,6 +417,10 @@ const countdown = () => `<div class="count"><span data-el>0:00</span><div class=
 const btn = (i, cls = "", wide = false, shown = null) => `<div class="btn ${cls}" data-choice="${i}" ${wide ? 'style="min-width:200px"' : ""}>${i === C.action ? `<span class="cap">${ENTER}</span>` : ""}<span class="lbl">${esc(shown || LABEL(i))}</span></div>`;
 const laterBtn = () => `<div class="btn ghost" data-later><span class="cap" style="min-width:52px">space</span>Later</div>`;
 const SP = `<span style="flex:1"></span>`;
+/* a medium word card draws EVERY choice it came with, since Enter answers the last one whether or not it has a button: holds on the
+   left in order, the action alone on the far right. Two choices keep their even widths; more holds take only the room they need */
+const wordBtns = () => C.choices.map((_, i) => i === C.action ? "" : btn(i, "", N === 2, SHOWN[i] || null)).join("")
+  + SP + (C.choices[C.action] ? btn(C.action, "on", true, SHOWN[C.action] || null) : "");
 
 /* ---------- SMALL: word decisions, the mini player docked top right ---------- */
 /* lane 19e: an approve card always shows what is being approved. A copy change: the old words (struck, dimmed) over the new ones;
@@ -558,7 +564,7 @@ function medium() {
       : `<div class="empty">no picture was sent with this card</div>`;
     right = wide ? changedLine(d.steps, C.kind === "loopback" ? "What I changed" : "What changed") + brainLine().replace("margin-top:auto;", "")
       : stepsList(d.steps, C.kind === "loopback" ? "What I changed" : "What changed") + brainLine();
-    buttons = laterBtn() + noteBtn() + btn(0, "", true) + SP + btn(1, "on", true) + (C.kind === "loopback" ? alsoBtn() : "");
+    buttons = laterBtn() + noteBtn() + wordBtns() + (C.kind === "loopback" ? alsoBtn() : "");
   } else if (C.kind === "review") {
     const notes = Array.isArray(d.notes) ? d.notes : [], steps = d.steps || [], times = d.step_times || [], ss = d.shot_size, n = notes.length;
     h = 540;                                         /* the picture keeps its own shape (a phone stays tall), so a pin lands where it was put */
@@ -577,8 +583,8 @@ function medium() {
       + (steps.length && !n ? `<div class="lab" style="margin-bottom:10px">What the run did</div>` : "") + stepRows
       + noteBox(notes.map((x, k) => [x, k]).filter(([x]) => !x.step))
       + (n ? `<div class="brain" style="margin-top:auto;padding-top:16px"><div>Your notes teach it what <b>done</b> means on ${esc(C.project || "this project")}.</div></div>` : brainLine());
-    if (n) SHOWN[1] = `Send ${n} notes`;
-    buttons = laterBtn() + btn(0, "", true) + SP + btn(1, "on", true, SHOWN[1] || null);   /* the count is drawn; the brain learns "Send notes" */
+    if (n) SHOWN[C.action] = `Send ${n} notes`;
+    buttons = laterBtn() + wordBtns();               /* the count is drawn; the brain learns "Send notes" */
   } else {                                           /* assign (lane 19d): a click, a number or the arrows SELECT; Enter or the button sends */
     leftW = 640; h = Math.max(320, 66 * N + 8 * N + 120);
     /* lane 19i: with no log (and no picture) there is no box at all: the people take the full width and the card is only as tall
