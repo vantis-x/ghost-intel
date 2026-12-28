@@ -192,6 +192,7 @@ The medium before-and-after window with "Not yet" / "Looks good" and the note li
 scripts run. The answer is a card answer (`card: "loopback"`, `pick`) plus `closed` (true on Looks good) and, with `--build`, `round`
 (the answers this item has had). It always asks: the brain never answers a loop-back alone. A plain `ask` answer that carries a `note`
 also carries `loop_back`, the command to run once the note is applied (with `--before` set to the option the person picked).
+The project, build and before values in it are already quoted for the shell (a `$`, a quote or a backtick stays as written): run it as given and fill in only `<screenshot or page>` and `<what you changed>`.
 Lane 19: without `--before`, the picked option of the latest pick with a note (same project and build) is the before; with none, the card
 shows only the result, no slider. Either way the picture is drawn whole across the card, with the change outlined. A loop-back (or any card) left on
 "Decide later" is collected by `finish`: the finish answer lists it under `unanswered`, `later --fork-id` returns it with

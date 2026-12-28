@@ -1,7 +1,7 @@
 """Lane 19: the owner's findings from the Alex finance build (2026-12-12 18:02), one short test per finding, plus the popup tour.
 The row numbers are the rows of the findings list (handoffs in the workspace, ghost-intel-findings-2026-12-12.md).
 Fake model, fake window (Capture) and the card page loaded offscreen: nothing is ever put on screen."""
-import base64, json, os, re, sys, threading, time, unittest
+import base64, json, os, re, shlex, sys, threading, time, unittest
 from tests.support import patient_factor
 from unittest import mock
 
@@ -264,7 +264,7 @@ class TestRow9LoopBackBefore(WireBase):
         os.environ["GHOST_SHELL"] = SHELL
         _, out, _ = self.run_cli("--project", "shop", "--build", "b9", "--question", "Which hero?", "--options", *self.pages[:2],
                                  answer=lambda m: click_at(0, cards=2, note="a bit wider"))
-        self.assertIn("--before \"%s\"" % out["chosen_path"], out["loop_back"])
+        self.assertIn(" --before %s " % shlex.quote(out["chosen_path"]), out["loop_back"])
         win = Capture(action_click)
         fork.loopback("shop", "Made it wider", self.state, self.png, item="hero", build="b9", runner=win)
         self.assertTrue(win.moments[-1]["card"]["details"]["before"].startswith("data:image/"))

@@ -52,6 +52,7 @@ First public version. Early, tested by its author.
 - Projects whose names have no a-z letter or digit (東京, 大阪, "!!!") each have their own memory. They used to share one. Such a project starts with an empty memory after this update: what it learned before is in the old shared files (`lean/unknown.json`, `intent/unknown.json`), which are left as they are and no longer read for it. Every other project keeps the file it has.
 - A build belongs to one project. Two projects that give a build the same name no longer share its rounds, its review or its finish line. Builds saved before this still open for their project, and a saved build that already holds two projects' rounds gives each project only its own. `ghost-fork reused` takes `--project`; it is only needed when two projects have a build of that name.
 - An answer you gave on a card that came back later always reaches the agent, also when the background step was stopped right after your click was saved. Finishing the build no longer replaces it with "unanswered", and the card is not shown to you a second time.
+- A `$`, a quote or a backtick in a folder name, a build name or a picked file's path no longer changes where your next answer is saved. After a pick with a note, the follow-up command the agent is handed used to put those names between double quotes, so the shell rewrote them: a "Looks good" for `Summer $50` was saved under `Summer 0`. Each name is now quoted so the shell passes it on exactly as written. The section named after the final review is quoted the same way.
 
 ### Security
 

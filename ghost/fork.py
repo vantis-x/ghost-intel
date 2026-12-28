@@ -615,9 +615,10 @@ def ask(project, question, paths, state, runner=None, timeout=None, spawner=None
     if out.get("note") and card["kind"] != "loopback":     # lane 18: every note or "this one, but..." comes back to the person as a result
         before = out.get("chosen_path") if out.get("chosen_path") and os.path.isfile(str(out.get("chosen_path"))) else None
         # lane 19b: the command carries the build, so `finish` collects a loop-back the person answers with Decide later
-        out["loop_back"] = ("apply the note, then show the person the result: ghost-fork loopback --project \"%s\"%s%s --after <screenshot or "
-                            "page> --question \"<what you changed>\"" % (project, " --build \"%s\"" % build if build else "",
-                                                                          " --before \"%s\"" % before if before else ""))
+        named = [("--project", project)] + [(flag, value) for flag, value in (("--build", build), ("--before", before)) if value]
+        # quoted for the shell: a "$", a quote or a backtick in a name must reach loopback as typed, or the answer is saved elsewhere
+        out["loop_back"] = ("apply the note, then show the person the result: ghost-fork loopback %s --after <screenshot or page> "
+                            "--question \"<what you changed>\"" % " ".join("%s %s" % (flag, shlex.quote(str(value))) for flag, value in named))
     lines = state.notes[said:] + state.unsaid()
     if lines:
         out["trouble"] = " ".join(dict.fromkeys(lines))      # lane 35: what went wrong, said once, in plain words
@@ -2127,9 +2128,9 @@ def satisfied(project, current, state, build, runner=None, timeout=None, base=No
     if action == "done":
         why = "the person said Looks good, ship it: the build is done and approved to ship"
     elif section:
-        why = ("the person wants the %s section changed%s: apply it, then show it with refine or loopback --section \"%s\" (loopback "
+        why = ("the person wants the %s section changed%s: apply it, then show it with refine or loopback --section %s (loopback "
                "frames it by itself on this build) so the card shows that section, not the whole page"
-               % (section, " as the note says" if note else "", selector))
+               % (section, " as the note says" if note else "", shlex.quote(selector)))
     else:
         why = "the person wants to keep refining: start refine rounds"
     out = {"action": action, "check_id": fork_id, "build": build, "why": why}

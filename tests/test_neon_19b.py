@@ -1,7 +1,7 @@
 """Lane 19b: the problems the outside review found in lane 19, one class per problem (numbered as in the review). The keyboard tests
 (problem 1) and the rewritten row 6 / row 7 tests (problem 7) are in tests/test_smooth_windows.py, next to the rows they are about.
 Fake model, fake window (Capture): nothing is ever put on screen."""
-import os, unittest
+import os, shlex, unittest
 from unittest import mock
 
 from tests.support import click_at, rated_taste_options
@@ -21,13 +21,14 @@ class TestP2LoopBackKeepsItsBuild(WireBase):
         return out["loop_back"]
 
     def test_the_loop_back_command_names_the_build_it_belongs_to(self):
-        self.assertIn(' --build "b99"', self.noted_pick("--build", "b99"))
+        self.assertIn(" --build b99 ", self.noted_pick("--build", "b99"))
         self.assertNotIn("--build", self.noted_pick(), "an ask with no build must not invent one")
 
     def test_the_command_as_handed_over_is_collected_by_finish(self):
         """The whole story: run the command exactly as it was handed over, press Decide later, finish the build. It is collected."""
         cmd = self.noted_pick("--build", "b99")
-        build = cmd.split('--build "')[1].split('"')[0] if '--build "' in cmd else None
+        said = shlex.split(cmd.split("ghost-fork ", 1)[1])
+        build = said[said.index("--build") + 1] if "--build" in said else None
         out = fork.loopback("shop", "Made it wider", self.state, self.png, build=build, runner=Capture(LATER))
         self.assertEqual([c["fork_id"] for c in fork.close_build_later(self.state, "shop", "b99")], [out["fork_id"]])
 
