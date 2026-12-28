@@ -457,7 +457,7 @@ class TestOutsideReview(WakeCase):
         self.pick_arrives("f1-aaaaaa")                                   # a valid, unread pick that ghost-fork cannot hand over
         calls = []
         real = wake.deliver
-        wake.deliver = lambda root, ready: calls.append(list(ready)) or []
+        wake.deliver = lambda root, ready, session: calls.append(list(ready)) or []
         self.addCleanup(setattr, wake, "deliver", real)
         t0 = time.time()
         code, text = wake.wait(self.state_dir, "sessA", ["f1-aaaaaa"])
@@ -606,7 +606,7 @@ class TestOutsideReview(WakeCase):
     # ---- finding 7: a superseded pick is ignored
     def test_f7_a_superseded_pick_never_wakes_and_is_stamped_read(self):
         self.ask_waiting("f1-aaaaaa")
-        self.state.write_json("later/f1-aaaaaa.result.json", {"fork_id": "f1-aaaaaa", "action": "superseded", "change": False,
+        self.state.write_json("later/f1-aaaaaa.result.json", {"fork_id": "f1-aaaaaa", "project": "alpha", "action": "superseded", "change": False,
                                                               "why": "a later refine round already ran after this one: this late answer is ignored, nothing to change"})
         os.remove(self.state.path("later/f1-aaaaaa.json"))
         t0 = time.time()
@@ -659,9 +659,9 @@ class TestRound2(WakeCase):
         calls = []
         real = wake.deliver
 
-        def spy(root, ready):
+        def spy(root, ready, session):
             calls.append(list(ready))
-            return real(root, ready)
+            return real(root, ready, session)
         wake.deliver = spy
         self.addCleanup(setattr, wake, "deliver", real)
         return calls
@@ -679,7 +679,7 @@ class TestRound2(WakeCase):
         self.ask_waiting("f2-wait")
         calls = []
         real = wake.deliver
-        wake.deliver = lambda root, ready: calls.append(list(ready)) or []
+        wake.deliver = lambda root, ready, session: calls.append(list(ready)) or []
         self.addCleanup(setattr, wake, "deliver", real)
         code, text = wake.wait(self.state_dir, "sessA", ["f1-ro", "f2-wait"])
         self.assertEqual(code, 0)
@@ -705,7 +705,7 @@ class TestRound2(WakeCase):
         self.ask_waiting("f2-wait")
         calls = []
         real = wake.deliver
-        wake.deliver = lambda root, ready: calls.append(list(ready)) or []
+        wake.deliver = lambda root, ready, session: calls.append(list(ready)) or []
         self.addCleanup(setattr, wake, "deliver", real)
         os.makedirs(os.path.join(self.state_dir, "wake"), exist_ok=True)
         with open(os.path.join(self.state_dir, "wake", "sessA.ids"), "w") as f:

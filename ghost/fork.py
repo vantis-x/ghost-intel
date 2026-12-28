@@ -35,6 +35,7 @@ import html as html_mod
 
 from ghost import builds as builds_mod, cardcheck as cardcheck_mod, cards as cards_mod, dials as dials_mod, focus as focus_mod, gate as gate_mod, learn as learn_mod, links as links_mod, llm as llm_mod, memory as memory_mod, predict as predict_mod, review as review_mod, see as see_mod, window as window_mod
 from ghost.state import REPO, State, StateNameError
+from ghost.wake import SESSION_ENV, WAKE_SESSION_ENV, _owner
 
 FORKS = "forks.jsonl"
 ASK_STAMP = "ghost-intel-last-ask"   # in $TMPDIR; hooks/fork-nudge.sh reads its age. Same name there.
@@ -1422,6 +1423,12 @@ def _later_rel(fork_id, ext="json"):
     return "%s/%s.%s" % (LATER, fork_id, ext)
 
 
+def _asking_session():
+    """The session this command was run from, or None when its shell does not say (another agent, an older Claude Code)."""
+    s = os.environ.get(SESSION_ENV, "").strip()
+    return s if FORK_ID.fullmatch(s) else None
+
+
 def _guess(pred, show, n):
     who = (show or {}).get("by_name")                # an assign card: the name this project picks, wherever it sits today
     if who is not None:
@@ -1455,7 +1462,11 @@ def _go_away(win, wm, order, get_pred, moment, row, base, paths, n, project, for
     # lane 20b: a card that timed out does not pop straight back up (it held every card behind it): it waits in the list, the pill
     # at the top right says so, and `ghost-fork waiting --open` (a click on the pill) shows it again now. It still comes back by itself
     # after the rest (GHOST_LATER_REST), as Decide later does.
+    session = _asking_session()
     with state.lock():
+        if session:                                  # the card's owner: ghost/wake.py hands its late pick to this session only
+            with state.open_private(state.path(_later_rel(fork_id, "owner"))) as f:
+                f.write(session + "\n")
         state.write_json(_later_rel(fork_id), job)
     _waiting_changed(state, pill=later_spawner is spawn_later)
     if later_spawner is not None and pressed:
@@ -1638,7 +1649,9 @@ def _answered(state, job):
 
 
 def _drop_later(state, fork_id):
-    for ext in ("json", "run"):
+    """The ask leaves the queue. Its owner note stays while an answer is kept for the agent, and goes with a card that got none."""
+    kept = os.path.exists(state.path(_later_rel(fork_id, "result.json")))
+    for ext in ("json", "run") if kept else ("json", "run", "owner"):
         try:
             os.remove(state.path(_later_rel(fork_id, ext)))
         except FileNotFoundError:
@@ -1879,15 +1892,18 @@ def _late_round(state, job, out):
 def take_later(state, fork_ids):
     """The picks that arrived for these fork ids, and only these: a pick goes back to the agent that asked, never to another agent of the
     same project. Reading one again gives it again (marked again = true); the first read is stamped delivered_at."""
+    session = os.environ.get(WAKE_SESSION_ENV)
     out = []
     with state.lock():
         for fid in fork_ids:
             rel = _later_rel(fork_id_ok(fid), "result.json")
+            if session is not None and (not FORK_ID.fullmatch(session) or _owner(state.root, fid) != session):
+                continue
             res = state.read_json(rel, None)
             job = None if res else state.read_json(_later_rel(fid), None)
             if job and _answered(state, job):        # answered, but its worker was stopped before it published: published now
                 res = state.read_json(rel, None)
-            if not res:
+            if not res or (session is not None and (not isinstance(res, dict) or res.get("fork_id") != fid)):
                 continue
             if res.get("delivered_at"):
                 res = dict(res, again=True)

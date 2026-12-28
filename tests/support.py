@@ -54,8 +54,10 @@ CLAUDE_GUARD ="#!/bin/sh\necho 'a test tried to run the real claude command' >&2
 
 def hermetic_env(tmp):
     """Environment for one test: HOME and TMPDIR point inside tmp, any GHOST_* setting from the caller's shell is dropped,
-    and the first `claude` on PATH is a stand-in that fails at once, so no test can reach the real model."""
-    env = {k: v for k, v in os.environ.items() if not k.startswith("GHOST_") and k not in ("WARMER_DATA", "CLAUDECODE")}
+    and the first `claude` on PATH is a stand-in that fails at once, so no test can reach the real model. The session id of a
+    Claude Code that runs the tests is dropped too: a card a test makes belongs to nobody until the test says whose it is."""
+    env = {k: v for k, v in os.environ.items()
+           if not k.startswith("GHOST_") and k not in ("WARMER_DATA", "CLAUDECODE", "CLAUDE_CODE_SESSION_ID")}
     guard = os.path.join(tmp, "guard-bin")
     os.makedirs(guard, exist_ok=True)
     with open(os.path.join(guard, "claude"), "w") as f:

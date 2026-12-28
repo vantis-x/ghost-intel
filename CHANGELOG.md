@@ -59,6 +59,7 @@ First public version. Early, tested by its author.
 - The privacy page now lists every file the state folder holds. It left out the full copies of up to 40 pages a card showed (`page-shots/`), unanswered cards, review notes and screenshots, and more. It also names what is kept outside that folder, and how to erase it. A test compares the list with the names in the code.
 - The history seed is off unless `GHOST_AUTOSEED=1` is set: a first session opens nothing outside the state folder and the project. It used to start by itself.
 - The headless browser keeps its sandbox: `--no-sandbox` is gone from every call. On the author's Mac the sample pages drew byte-identical pictures, the drawing checks gave the same results, and the times did not change.
+- A late pick and its note go only to the session that asked. A session that ran a `ghost-fork` command and printed another session's log in the same command line (`ghost-fork waiting --project Maple && cat previous.log`) was woken with the other project's pick and private note, and the session that asked was told nothing. Now only `ask`, `show`, `refine` and `loopback` can bring a waiting card, and every card keeps the session that asked it (`later/<fork>.owner`); the wake hook hands a pick to that session only. See [docs/wake.md](docs/wake.md).
 - The state folder is private to your user: folders 700, files 600, whatever the umask. A folder an older build made is tightened once (`private.json`), never through a link.
 
 ### Known limits
