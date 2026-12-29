@@ -21,6 +21,7 @@ Pin position is x, y as a fraction of the screenshot (0 = left / top, 1 = right 
 import hashlib, json, math, os, re, shutil, subprocess, tempfile, time
 
 from . import learn as learn_mod, memory
+from .state import true_path
 
 SOURCE = "review"                  # the click source the learn step sees (it reads as "THE CLICK (review)")
 IMAGE_EXT = (".png", ".jpg", ".jpeg", ".webp")
@@ -52,7 +53,7 @@ def _order(filename):
 
 def _path(p):
     """A path the person typed, as the tools need it: "~" expanded, and absolute (so a leading "-" is never read as an option)."""
-    return os.path.abspath(os.path.expanduser(p))
+    return true_path(os.path.expanduser(p))
 
 
 def _check_count(n):

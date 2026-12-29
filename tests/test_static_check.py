@@ -98,6 +98,22 @@ EXAMPLES = {
         "def f(state):\n    with state.open_private(state.path('x')) as h:\n        h.write('x')",
         "def f(folder):\n    open(folder + '/page.html', 'w').write('x')",
     ]),
+    "link-parent": ("ghost/x.py", [
+        "import os\ndef f(p):\n    return os.path.abspath(os.path.expanduser(p))",
+        "import os\ndef f(paths):\n    return [os.path.abspath(os.path.expanduser(p)) for p in paths]",
+        "from os.path import abspath, expanduser\ndef f(p):\n    return open(abspath(expanduser(p))).read()",
+        "import os\ndef f(raw):\n    t = os.path.expanduser(raw) if raw.startswith('~') else raw\n    t = os.path.abspath(t)\n    return t",
+        "import os\ndef f(p, name):\n    return os.path.normpath(os.path.join(os.path.expanduser(p), name))",
+        "import argparse, os\ndef main(argv):\n    p = argparse.ArgumentParser()\n    args = p.parse_args(argv)\n    target = os.path.abspath(args.target)\n    return target",
+        "import os\ndef f():\n    return os.path.abspath(os.environ.get('GHOST_STATE', ''))",
+        "import os\ndef f():\n    root = os.environ['GHOST_NOTES']\n    return os.path.abspath(root)",
+        "import os\ndef f():\n    return os.path.normpath(os.getenv('GHOST_HOME') or '.')",
+    ], [
+        "import os\nHERE = os.path.dirname(os.path.abspath(__file__))",
+        "import os\nfrom ghost.state import true_path\ndef f(p):\n    return true_path(os.path.expanduser(p))",
+        "import os\ndef f(state):\n    return os.path.abspath(state.root)",
+        "import os\ndef f(p):\n    return os.path.realpath(os.path.expanduser(p))",
+    ]),
     "wrong-return": ("ghost/x.py", [
         "def f() -> int:\n    return 'three'",
         "def f(a) -> str:\n    n = len(a)\n    return n",

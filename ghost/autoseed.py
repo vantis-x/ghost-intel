@@ -23,7 +23,7 @@ GHOST_SEED_SKIP="name,other" keeps projects (by name or by a folder name in thei
 import argparse, fcntl, json, os, re, subprocess, sys, time
 
 from . import llm, memory, seed as seed_mod
-from .state import State
+from .state import State, true_path
 
 AUTO_DAYS = 90                # how far back the automatic seed reads (3 months)
 MAX_PROJECTS = 8              # the first-run pass seeds at most this many OTHER projects, most recently active first
@@ -54,14 +54,15 @@ def skipped_by_user(project, folder):
 
 def repo_root(folder):
     """The git repo a folder is in (the folder holding .git, a folder or a worktree's file), walking up. None if there is none."""
-    p = os.path.abspath(folder or "")
-    while True:
+    p = true_path(folder or "")
+    while os.pardir not in p.split(os.sep):                # a ".." left in it: a link that leads to no folder, nothing to search
         if os.path.exists(os.path.join(p, ".git")):
             return p
-        up = os.path.dirname(p)
+        up = true_path(os.path.join(p, os.pardir))         # not dirname: a folder that is a link has its parent where it leads
         if up == p:
-            return None
+            break
         p = up
+    return None
 
 
 def has_ui_history(repo, days):

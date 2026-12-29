@@ -18,7 +18,7 @@ one is known before the window opens, and nothing otherwise (window_card).
 """
 import base64, html as html_mod, json, mimetypes, os, re, struct
 
-from .state import REPO
+from .state import REPO, true_path
 
 # kind: (window size, the small label over the title, the choices left to right). The action is the last choice; None = from the line.
 KINDS = {
@@ -115,7 +115,7 @@ def _image(path):
     """A picture as a data URL, so the card page needs no file access."""
     if not path:
         return None
-    p = os.path.abspath(os.path.expanduser(path))
+    p = true_path(os.path.expanduser(path))
     kind = mimetypes.guess_type(p)[0] or ""
     try:
         size = os.path.getsize(p)
@@ -180,7 +180,7 @@ def _text(path):
     if not path:
         return None
     try:
-        with open(os.path.abspath(os.path.expanduser(path)), encoding="utf-8", errors="replace") as f:
+        with open(true_path(os.path.expanduser(path)), encoding="utf-8", errors="replace") as f:
             return f.read()[:6000]
     except OSError as e:
         raise CardError("cannot read %s: %s" % (path, e.strerror or e))

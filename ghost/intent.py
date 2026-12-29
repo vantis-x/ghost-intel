@@ -12,6 +12,7 @@ intent; brand, emails, links, phones and names from his notes never reach the ge
 """
 import colorsys, fcntl, json, os, re, stat, unicodedata
 from . import adapters, learn as learn_mod, llm, memory, reflect
+from .state import true_path
 
 FLAG = "GHOST_INTENT_FILES"
 PROJECT_MAX, GENERAL_MAX, LINES_MAX, GENERAL_LINES, EVIDENCE_MAX, UNKNOWN_MAX, OTHER_CARDS = 3000, 3000, 6, 8, 3, 4, 12
@@ -111,7 +112,7 @@ def here(path=None):
             s, d = os.stat("."), os.getcwd()           # by another folder before it is looked at
             s = s if os.path.samestat(s, os.stat(d)) else None
         else:
-            d = os.path.abspath(path) if isinstance(path, str) and path else None
+            d = true_path(path) if isinstance(path, str) and path else None
             s = os.stat(d) if d else None
     except (OSError, ValueError):
         return None

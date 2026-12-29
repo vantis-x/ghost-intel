@@ -14,7 +14,7 @@ Safety rules:
 - Never flips any global hook switch (such as disableAllHooks or allowManagedHooksOnly) and never touches
   hooks it did not write.
 """
-import argparse, base64, contextlib, errno, fcntl, hashlib, json, os, shlex, sys, tempfile, time, uuid
+import argparse, base64, contextlib, errno, fcntl, hashlib, json, os, shlex, stat, sys, tempfile, time, uuid
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HOME_DIR = "ghost-intel-hooks"
@@ -30,6 +30,7 @@ HOOK_FILES = (
     ("hooks/stop-wake.sh", HOME_DIR + "/hooks/stop-wake.sh"),
 )
 FAILPOINTS = ("after_pending", "after_first_hook", "after_hooks", "after_settings", "after_journal")
+NOT_THERE = (errno.ENOENT, errno.ENOTDIR, errno.ENAMETOOLONG)   # a look that failed because no such name can be there
 
 
 class Stop(Exception):
@@ -196,12 +197,47 @@ def _tidy(target, rel_dirs):
     _remove_empty_dirs(target, [d for d in rel_dirs if d not in inside])
 
 
+def _true_path(p):
+    """ghost/state.py true_path, copied because this file runs alone (python3 -I): a folder link is followed before a ".." after
+    it is applied. tests/test_true_path.py holds the copies to the same answers."""
+    p = os.fspath(p)
+    parts = (p if os.path.isabs(p) else os.path.join(os.getcwd(), p)).split(os.sep)
+    cur = os.sep * 2 if p.startswith(os.sep * 2) and not p.startswith(os.sep * 3) else os.sep    # "//x" stays "//x", as abspath has it
+    for i, part in enumerate(parts):
+        if part in ("", "."):
+            continue
+        if part != "..":
+            cur = os.path.join(cur, part)
+            continue
+        try:
+            link = stat.S_ISLNK(os.lstat(cur).st_mode)
+        except ValueError:
+            link = False
+        except OSError as e:               # nothing there = no link, the text is all there is. Any other failed look stops here:
+            if e.errno not in NOT_THERE:   # dropping "name/.." after it would pick a folder without knowing
+                raise
+            link = False
+        if not link:
+            cur = os.path.dirname(cur)
+            continue
+        try:
+            up = os.path.dirname(os.path.realpath(cur))
+            if not os.path.samefile(up, os.path.join(cur, os.pardir)):     # realpath hides a failed look: the system has the last word
+                raise OSError(errno.EIO, "the link could not be followed, try again", cur)
+        except OSError as e:
+            if e.errno not in NOT_THERE + (errno.ELOOP,):
+                raise
+            return os.sep.join([cur] + parts[i:])
+        cur = up
+    return cur
+
+
 def _clean_target(raw):
     """--target as an absolute path: ~ is expanded (one that cannot be is refused), and nothing inside the repository."""
     t = os.path.expanduser(raw) if raw.startswith("~") else raw
     if t.startswith("~"):
         raise Stop("--target %r starts with ~ but I cannot tell whose home folder that is. Nothing was changed." % raw)
-    t = os.path.abspath(t)
+    t = _true_path(t)
     repo = os.path.realpath(REPO)
 
     def in_repo(path):
@@ -215,7 +251,7 @@ def _clean_target(raw):
     for rel in ["settings.json"] + ours:
         if in_repo(os.path.join(t, rel)):
             raise Stop("%s is a link into the Ghost Intel repository. Nothing is ever written there. Nothing was changed."
-                       % os.path.normpath(os.path.join(t, rel)))
+                       % _true_path(os.path.join(t, rel)))
     return t
 
 
@@ -335,7 +371,7 @@ def _rollback_unlocked(target, tidy=True):
 
 def recover(target):
     """Roll back any unfinished install in target. Returns True if rollback occurred."""
-    target = os.path.abspath(target)
+    target = _true_path(target)
     if not os.path.exists(_pending_path(target)):
         return False
     with _hold_lock(target):
@@ -399,7 +435,7 @@ def _swap_command(groups, old, new):
 
 def install(target, dry=False, failpoint=None, recover_only=False, source=REPO):
     target = _clean_target(target)
-    source = os.path.abspath(source)
+    source = _true_path(source)
     if failpoint is None:
         failpoint = (os.environ.get("GHOST_INSTALL_FAILPOINT") or "").strip() or None
     if failpoint is not None and failpoint not in FAILPOINTS:

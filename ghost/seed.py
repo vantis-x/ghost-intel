@@ -22,6 +22,7 @@ intent and taste come ONLY from live Ghost Intel picks. Idempotent: lines are ke
 import colorsys, datetime, hashlib, json, os, re, shutil, subprocess, tempfile, time
 
 from . import dials as dials_mod, llm, memory
+from .state import true_path
 
 REDO_DAYS = 5                 # undone or redone within this many days = the user did not keep it
 SEED_LINES_MAX = 3            # quotes from the user's own words kept per project, at most
@@ -203,7 +204,8 @@ def _git(repo, *args):
 def repo_key(repo):
     """One id for a git repo, the same for every worktree of it: a short hash of its shared git folder (a worktree's `.git` file
     points to <main>/.git/worktrees/<name>, whose `commondir` leads back to <main>/.git). Plain file reads, no git command."""
-    g = os.path.join(os.path.abspath(repo), ".git")
+    repo = true_path(repo)
+    g = os.path.join(repo, ".git")
     common = g
     try:
         if os.path.isfile(g):
@@ -306,7 +308,7 @@ def take_notes_flag(argv):
             value = next(it, "") if a == "--notes" else a[len("--notes="):]
             if not value or value.startswith("-"):
                 raise ValueError("--notes needs a folder")
-            os.environ["GHOST_NOTES"] = os.path.abspath(os.path.expanduser(value))
+            os.environ["GHOST_NOTES"] = true_path(os.path.expanduser(value))
         else:
             rest.append(a)
     return rest
@@ -330,7 +332,7 @@ def repo_notes(repo, max_files=NOTES_MAX_FILES):
     """The repo's own notes, read by default: CLAUDE.md, AGENTS.md and README.md at the top (and .claude/CLAUDE.md), then .md files up
     to 3 folders down whose names say design, brand, copy, style, look, voice, tone or ui. Never a file or folder the private-data rule
     skips (secrets, credentials, client data, tests), never node_modules, build output or .git."""
-    repo = os.path.abspath(repo)
+    repo = true_path(repo)
     out = [os.path.join(repo, n) for n in ("CLAUDE.md", "AGENTS.md", "README.md", os.path.join(".claude", "CLAUDE.md"))
            if os.path.isfile(os.path.join(repo, n))]
     for root, dirs, files in os.walk(repo):

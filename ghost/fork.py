@@ -34,7 +34,7 @@ import argparse, base64, contextlib, fcntl, hashlib, io, json, math, os, random,
 import html as html_mod
 
 from ghost import builds as builds_mod, cardcheck as cardcheck_mod, cards as cards_mod, decisions as decisions_mod, dials as dials_mod, focus as focus_mod, gate as gate_mod, learn as learn_mod, links as links_mod, llm as llm_mod, memory as memory_mod, predict as predict_mod, review as review_mod, see as see_mod, window as window_mod
-from ghost.state import REPO, State, StateNameError
+from ghost.state import REPO, State, StateNameError, true_path
 from ghost.wake import SESSION_ENV, WAKE_SESSION_ENV, _owner
 
 FORKS = "forks.jsonl"
@@ -695,7 +695,7 @@ def _ask(project, question, paths, state, runner=None, timeout=None, spawner=Non
         paths = list(paths)
         htmls = list(show["given"])
     else:
-        paths = [os.path.abspath(os.path.expanduser(p)) for p in paths]      # chosen_path always comes back absolute, whatever folder the agent is in
+        paths = [true_path(os.path.expanduser(p)) for p in paths]      # chosen_path always comes back absolute, whatever folder the agent is in
         htmls = _read_options(paths)
         if card is not None and card.get("names_text"):             # lane 19l: a name holding a comma is one name, fitted to the options
             card["names"] = cards_mod.fit_names(card.pop("names_text"), len(htmls))[:4]
@@ -1404,7 +1404,7 @@ def _review_one_shot(args, state, runner, inline):
         cards_mod._image(args.shot)                  # the same picture checks as before: a bad file is a plain error and nothing opens
     except cards_mod.CardError as e:
         raise ForkError(str(e))
-    src = os.path.abspath(os.path.expanduser(args.shot))
+    src = true_path(os.path.expanduser(args.shot))
     with open(src, "rb") as f:
         data = f.read()
     names, _ = cards_mod._steps(args.steps)
@@ -1631,7 +1631,7 @@ def _open_target(where):
         return None
     if re.match(r"^https?://", where, re.I):
         return where
-    p = os.path.abspath(os.path.expanduser(where))
+    p = true_path(os.path.expanduser(where))
     return p if os.path.isfile(p) and option_kind(p) == "page" else None
 
 
@@ -2196,7 +2196,7 @@ def read_page(where):
             raise
         except OSError as e:
             raise ForkError("could not open %s: %s (is the app running?)" % (where, e))
-    path = os.path.abspath(os.path.expanduser(where or ""))
+    path = true_path(os.path.expanduser(where or ""))
     try:
         with open(path, encoding="utf-8", errors="replace") as f:
             text = f.read()
@@ -2605,7 +2605,7 @@ def _page_id(project, where):
     serves it are still two pages (a known gap: the file's server is not known here)."""
     w = str(where or "").strip()
     if not re.match(r"^https?://", w, re.I):
-        w = os.path.abspath(os.path.expanduser(w))
+        w = true_path(os.path.expanduser(w))
         return "%s\n%s" % (project, w), w
     from urllib.parse import urlsplit, urlunsplit
     try:
@@ -3042,7 +3042,7 @@ def collect(project, question, paths, state, runner=None, timeout=None, set_name
         raise ForkError("collect needs 2 to 4 option files, got %d" % len(paths))
     runner = runner or default_runner
     timeout = max(1.0, float(timeout)) if timeout else _show_timeout()
-    paths = [os.path.abspath(os.path.expanduser(p)) for p in paths]
+    paths = [true_path(os.path.expanduser(p)) for p in paths]
     htmls = _read_options(paths)
     n = len(htmls)
     fork_id = new_fork_id()
@@ -3313,7 +3313,7 @@ def spread_report(htmls, names=None):
 
 def spread(paths, labels=None, base=None):
     """`ghost-fork spread`: the spread report for these page files. No window, nothing learned or kept."""
-    paths = [os.path.abspath(os.path.expanduser(p)) for p in paths]
+    paths = [true_path(os.path.expanduser(p)) for p in paths]
     if not SHOW_MIN <= len(paths) <= SHOW_MAX:
         raise ForkError("spread takes 2 to 12 page files, got %d" % len(paths))
     htmls = []
@@ -3344,7 +3344,7 @@ def show(project, question, paths, state, labels=None, summaries=None, build=Non
         raise ForkError("--question is required: say what the person is choosing")
     if not (project or "").strip():
         raise ForkError("--project is required")
-    paths = [os.path.abspath(os.path.expanduser(p)) for p in paths]
+    paths = [true_path(os.path.expanduser(p)) for p in paths]
     htmls, items, alike, twins = _show_read(paths, labels, summaries)
     pages = [i for i, it in enumerate(items) if it["kind"] == "page"]
     push = None
@@ -3938,7 +3938,7 @@ def _command(argv, runner, spawner):
                 text = seed_mod.forget(args.project, State(state_folder(args.state)))
             elif args.cmd == "seed":
                 from ghost import seed as seed_mod
-                repos = [os.path.abspath(os.path.expanduser(r)) for r in args.repo] or [os.getcwd()]
+                repos = [true_path(os.path.expanduser(r)) for r in args.repo] or [os.getcwd()]
                 st = State(state_folder(args.state)) if not args.dry_run else None
                 text, counts = seed_mod.run(args.project, repos, args.days, st, dry_run=args.dry_run, max_calls=args.max_calls,
                                             repo_md=not args.no_notes)

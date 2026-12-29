@@ -31,17 +31,53 @@ KEEPS_GOOD = ("sheet.json", "lean/", "builds/", "intent/")   # memory, build and
 DIR_MODE, FILE_MODE = 0o700, 0o600   # lane 36: everything under the state root is the user's alone, whatever the umask
 TIGHTENED = "private.json"           # lane 36: the record that a state tree made before that was made private, once
 ASIDE = ".damaged-"                  # <name>.damaged-<time>: the untouched bytes of a file or log that could not be read
+NOT_THERE = (errno.ENOENT, errno.ENOTDIR, errno.ENAMETOOLONG)   # a look that failed because no such name can be there
 
 
 class StateNameError(ValueError):
     pass
 
 
+def true_path(p):
+    """p made absolute the way the Mac walks it: a folder link is followed before a ".." after it is applied (abspath drops "link/.."
+    as text). A last-place link stays a link; a link to no folder leaves the rest as typed, so the system refuses it."""
+    p = os.fspath(p)
+    parts = (p if os.path.isabs(p) else os.path.join(os.getcwd(), p)).split(os.sep)
+    cur = os.sep * 2 if p.startswith(os.sep * 2) and not p.startswith(os.sep * 3) else os.sep    # "//x" stays "//x", as abspath has it
+    for i, part in enumerate(parts):
+        if part in ("", "."):
+            continue
+        if part != "..":
+            cur = os.path.join(cur, part)
+            continue
+        try:
+            link = stat.S_ISLNK(os.lstat(cur).st_mode)
+        except ValueError:
+            link = False
+        except OSError as e:               # nothing there = no link, the text is all there is. Any other failed look stops here:
+            if e.errno not in NOT_THERE:   # dropping "name/.." after it would pick a folder without knowing
+                raise
+            link = False
+        if not link:
+            cur = os.path.dirname(cur)
+            continue
+        try:
+            up = os.path.dirname(os.path.realpath(cur))
+            if not os.path.samefile(up, os.path.join(cur, os.pardir)):     # realpath hides a failed look: the system has the last word
+                raise OSError(errno.EIO, "the link could not be followed, try again", cur)
+        except OSError as e:
+            if e.errno not in NOT_THERE + (errno.ELOOP,):
+                raise
+            return os.sep.join([cur] + parts[i:])
+        cur = up
+    return cur
+
+
 class State:
     """A state folder:  sheet.json, lean/<project>.json, archive.jsonl, record.jsonl, cache/, shots/ ."""
 
     def __init__(self, root):
-        root = os.path.abspath(root)
+        root = true_path(root)
         real = os.path.realpath(root)
         for d in DATA_TREES:
             if _inside(root, real, d):

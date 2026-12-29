@@ -22,6 +22,7 @@ LINT = {
     "unguarded-json": "Read it with State.read_json or State.read_jsonl, or catch ValueError around it and carry on without the file.",
     "fixed-wait": "Poll for the result in a loop with a deadline of patient(seconds) (tests/support.py), not for a number of seconds.",
     "write-in-place": "Save with State.write_json or State.append_jsonl, or open it with State.open_private: they keep the file private and whole when a write is cut off.",
+    "link-parent": "Clean the typed path with true_path (ghost/state.py; _true_path in scripts/hooks_install.py): it follows a folder link before it steps up from it.",
 }
 TYPES = {
     "wrong-return": "Return the type the function declares, or correct the declaration.",
@@ -378,6 +379,31 @@ def state_writes(m):
             path = call.func.value if writes else None
         if writes and saves_state(m, path):
             m.report("write-in-place", call, "a memory file is written in place")
+
+
+def typed(m, node, seen=()):
+    """True when the path was typed by a person: it holds os.path.expanduser, a command-line value (parse_args) or a setting
+    (os.environ), here or in a value its variable was given."""
+    for n in ast.walk(node):
+        if isinstance(n, ast.Call) and (dotted(m, n.func) in ("os.path.expanduser", "os.environ.get", "os.getenv") or
+                                        isinstance(n.func, ast.Attribute) and n.func.attr in ("parse_args", "parse_known_args")):
+            return True
+        if isinstance(n, ast.Subscript) and dotted(m, n.value) == "os.environ":
+            return True
+        if isinstance(n, ast.Name) and n.id not in seen:
+            owner = m.at(n).find(n.id)
+            if owner and any(how == "value" and typed(m, v, seen + (n.id,)) for how, v in owner.names[n.id]):
+                return True
+    return False
+
+
+def typed_paths(m):
+    if m.path.startswith("tests/"):
+        return
+    for call in m.nodes[ast.Call]:
+        name = dotted(m, call.func)
+        if name in ("os.path.abspath", "os.path.normpath") and call.args and typed(m, call.args[0]):
+            m.report("link-parent", call, '%s drops "link/.." as text, so a typed path can name another folder' % name)
 
 
 # ---------------------------------------------------------------- the types
@@ -910,7 +936,7 @@ def findings(root, rules):
             out.append(Finding("syntax", path, "", (getattr(e, "text", "") or "").strip(), line, "cannot be read as Python 3.9: %s" % (getattr(e, "msg", "") or e)))
     if "no-time-limit" in rules:
         for m in modules:
-            for check in (time_limits, guarded_json, fixed_waits, state_writes):
+            for check in (time_limits, guarded_json, fixed_waits, state_writes, typed_paths):
                 check(m)
     if "bad-call" in rules:
         types = Types(modules)

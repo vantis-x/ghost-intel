@@ -5,7 +5,7 @@ That installer copied the hooks into <target>/ghost-intel-plug/ and added them t
 every hook would run twice. Writes only inside --target. There is no default target. The manifest
 (<target>/ghost-intel-plug/manifest.json) remembers what was added, so this removes exactly that; the settings.json from before
 the first install (settings.json.ghost-intel.bak) is put back byte for byte."""
-import argparse, hashlib, json, os, sys, tempfile
+import argparse, errno, hashlib, json, os, stat, sys, tempfile
 
 HOME_DIR = "ghost-intel-plug"
 BACKUP = ".ghost-intel.bak"
@@ -17,8 +17,46 @@ FILES = (("skills/ghost-intel/SKILL.md", "skills/ghost-intel/SKILL.md"),       #
          ("hooks/fork-nudge.sh", HOME_DIR + "/hooks/fork-nudge.sh"))
 
 
+NOT_THERE = (errno.ENOENT, errno.ENOTDIR, errno.ENAMETOOLONG)   # a look that failed because no such name can be there
+
+
 class Stop(Exception):
     """A plain-words reason to change nothing."""
+
+
+def _true_path(p):
+    """ghost/state.py true_path, copied because this file runs alone (python3 -I): a folder link is followed before a ".." after
+    it is applied. tests/test_true_path.py holds the copies to the same answers."""
+    p = os.fspath(p)
+    parts = (p if os.path.isabs(p) else os.path.join(os.getcwd(), p)).split(os.sep)
+    cur = os.sep * 2 if p.startswith(os.sep * 2) and not p.startswith(os.sep * 3) else os.sep    # "//x" stays "//x", as abspath has it
+    for i, part in enumerate(parts):
+        if part in ("", "."):
+            continue
+        if part != "..":
+            cur = os.path.join(cur, part)
+            continue
+        try:
+            link = stat.S_ISLNK(os.lstat(cur).st_mode)
+        except ValueError:
+            link = False
+        except OSError as e:               # nothing there = no link, the text is all there is. Any other failed look stops here:
+            if e.errno not in NOT_THERE:   # dropping "name/.." after it would pick a folder without knowing
+                raise
+            link = False
+        if not link:
+            cur = os.path.dirname(cur)
+            continue
+        try:
+            up = os.path.dirname(os.path.realpath(cur))
+            if not os.path.samefile(up, os.path.join(cur, os.pardir)):     # realpath hides a failed look: the system has the last word
+                raise OSError(errno.EIO, "the link could not be followed, try again", cur)
+        except OSError as e:
+            if e.errno not in NOT_THERE + (errno.ELOOP,):
+                raise
+            return os.sep.join([cur] + parts[i:])
+        cur = up
+    return cur
 
 
 def sha(data):
@@ -194,9 +232,8 @@ def main(argv):
     args = p.parse_args(argv[1:])
     if not args.target.strip():
         p.error("--target is empty")
-    target = os.path.abspath(args.target)
     try:
-        uninstall(target)
+        uninstall(_true_path(args.target))
     except (Stop, OSError, ValueError, KeyError) as e:
         print("error: %s" % e, file=sys.stderr)
         return 1
