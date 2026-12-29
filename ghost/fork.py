@@ -1451,6 +1451,104 @@ def _later_rel(fork_id, ext="json"):
     return "%s/%s.%s" % (LATER, fork_id, ext)
 
 
+# not in a waiting card's fingerprint: what a wait rewrites (held, not_before, reopens), and what is read through a check of its
+# own (its age in _valid_card_fields, why it waits, its build's finish count in _build_finished, its folder in _saved_folder)
+UNSEALED = ("seal", "held", "not_before", "reopens", "created", "why", "finishes", "where")
+# what every waiting card holds, as it is read: a file that lacks one was not saved by _go_away, whatever its fingerprint says
+CARD = {"project": str, "question": str, "paths": list, "n": int, "order": list, "moment": dict, "row": dict, "base": dict,
+        "window_moment": dict, "show": dict}
+
+
+def _seal(job):
+    """A waiting card's fingerprint, kept in its file: which card it is, what it shows, what a click on it means and what is
+    learned from it. A file that changed on disk no longer matches it."""
+    kept = {k: v for k, v in job.items() if k not in UNSEALED}
+    return hashlib.sha256(json.dumps(kept, sort_keys=True).encode()).hexdigest()
+
+
+def _buttons_match(job, kind):
+    """A fingerprint can preserve a disagreement between the order, the labels and the page the person sees."""
+    card, page = job["show"].get("card"), job["window_moment"].get("card")
+    if not isinstance(card, dict) or not isinstance(page, dict) or not isinstance(page.get("html"), str):
+        return False
+    paths, order = job["paths"], job["order"]
+    if not (2 <= len(paths) <= 4 and all(isinstance(p, str) and p for p in paths)
+            and order == list(range(len(paths))) and all(type(i) is int for i in order)):
+        return False
+    # The template can change across an update. Compare only the button data embedded by cards.page.
+    html, marker = page["html"], "const CARD = "
+    try:
+        drawn, _ = json.JSONDecoder().raw_decode(html, html.index(marker) + len(marker))
+    except (ValueError, RecursionError, OverflowError):
+        return False
+    for spec in (page, drawn):
+        if not isinstance(spec, dict) or spec.get("kind") != kind or spec.get("project") != job["project"]:
+            return False
+        buttons, keys = spec.get("choices"), spec.get("keys")
+        if not isinstance(buttons, list) or not isinstance(keys, dict) or len(buttons) != len(paths):
+            return False
+        if any(not isinstance(b, dict) or b.get("label") != label for b, label in zip(buttons, paths)):
+            return False
+        if any(type(i) is not int for i in keys.values()) or any(keys.get(str(i + 1)) != i for i in order):
+            return False
+        if kind in cards_mod.OWN_ANSWER_KINDS and (job["guess"] is not None or type(spec.get("action")) is not int
+                                                  or spec["action"] != order[-1] or keys.get("return") != order[-1]):
+            return False
+    return card.get("kind") == kind and card.get("project") == job["project"] and card.get("choices") == paths
+
+
+def _valid_card_fields(job, fork_id):
+    """Older cards have no fingerprint. A fingerprint that is present but wrong is always damage."""
+    number = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+    try:
+        return (isinstance(job, dict) and job.get("fork_id") == fork_id and ("seal" not in job or job["seal"] == _seal(job))
+                and all(isinstance(job.get(k), kind) for k, kind in CARD.items()) and number(job.get("created"))
+                and "guess" in job and "pred" in job and type(job["n"]) is int and job["n"] == len(job["paths"])
+                and (job.get("not_before") is None or number(job["not_before"]))
+                and (job.get("reopens") is None or type(job["reopens"]) is int))
+    except (TypeError, ValueError, RecursionError, OverflowError):
+        return False                                 # a shape that cannot be fingerprinted or counted with is not what was saved
+
+
+def _later_job(state, fork_id):
+    """Only a matching fingerprint lets a card reopen. An older file can corroborate an answer already in the log."""
+    rel = _later_rel(fork_id)
+    there = os.path.lexists(state.path(rel))
+    job = state.read_json(rel, None)                 # a file that does not read is moved aside by the read rule: still a card lost
+    if _valid_card_fields(job, fork_id):
+        if "seal" in job:
+            card = job["show"].get("card")
+            kind = card.get("kind") if isinstance(card, dict) else None
+            if kind not in cards_mod.OWN_ANSWER_KINDS and job["row"].get("card") not in cards_mod.OWN_ANSWER_KINDS:
+                return job
+            if kind in cards_mod.OWN_ANSWER_KINDS and _buttons_match(job, kind):
+                return job
+        else:
+            with state.lock():
+                if _answered(state, job):
+                    _waiting_changed(state)
+                    return None
+    if there or job is not None:
+        _close_damaged(state, fork_id)
+    return None
+
+
+def _close_damaged(state, fork_id):
+    """A file that is not the card saved under this id leaves the queue, and the agent that asked reads one answer: nothing was
+    picked or approved, ask again. Nothing in the file is copied into it. An answer already there stands: closing twice writes once."""
+    with state.lock():
+        if not os.path.lexists(state.path(_later_rel(fork_id, "result.json"))):
+            _drop_shown(state, fork_id)
+            state.write_json(_later_rel(fork_id, "result.json"), dict(
+                fork_id=fork_id, action="unanswered", chosen=None, chosen_path=None, guess=None, guess_path=None,
+                change=False, at=time.time(),
+                why="this waiting card's saved file is not what was saved (it changed on disk, or has no fingerprint to check), so "
+                    "it was closed without being shown: nothing was picked and nothing is approved. Do not act on it. If you still "
+                    "need the person's answer, ask again with a fresh card."))
+        _drop_later(state, fork_id)
+    _waiting_changed(state)
+
+
 def _asking_session():
     """The session this command was run from, or None when its shell does not say (another agent, an older Claude Code)."""
     s = os.environ.get(SESSION_ENV, "").strip()
@@ -1490,6 +1588,7 @@ def _go_away(win, wm, order, get_pred, moment, row, base, paths, n, project, for
            "held": not pressed, "not_before": now + (window_mod.later_rest() if pressed else LATER_MAX_AGE)}
     if where:
         job["where"] = where
+    job["seal"] = _seal(json.loads(json.dumps(job)))     # of the card as a reader gets it back from the file
     # lane 20b: a card that timed out does not pop straight back up (it held every card behind it): it waits in the list, the pill
     # at the top right says so, and `ghost-fork waiting --open` (a click on the pill) shows it again now. It still comes back by itself
     # after the rest (GHOST_LATER_REST), as Decide later does.
@@ -1566,7 +1665,7 @@ def _waiting_changed(state, pill=False):
 def _hold(state, fork_id):
     """A timed-out card waits for him: held, no background step, never shown by itself (lane 20b review)."""
     with state.lock():
-        job = state.read_json(_later_rel(fork_id), None)
+        job = _later_job(state, fork_id)
         if job:
             job.update(held=True, not_before=time.time() + LATER_MAX_AGE)
             state.write_json(_later_rel(fork_id), job)
@@ -1582,7 +1681,7 @@ def waiting_list(state, project=None):
     project, when, and the guess the agent went on with."""
     rows, now = [], time.time()
     for fid in _later_ids(state):
-        job = state.read_json(_later_rel(fid), None) or {}
+        job = _later_job(state, fid) or {}
         if not job or (project is not None and job.get("project") != project):
             continue
         g, paths = job.get("guess"), job.get("paths") or []
@@ -1609,7 +1708,7 @@ def waiting_open(state, project=None, runner=None, spawner=None):
             out.append({"fork_id": fid, "result": run_later(state, fid, runner=runner, spawner=spawner)})
             continue
         with state.lock():
-            job = state.read_json(_later_rel(fid), None)
+            job = _later_job(state, fid)
             if job:
                 job["not_before"], job["held"] = 0, False
                 state.write_json(_later_rel(fid), job)
@@ -1659,6 +1758,50 @@ def _late_answer(state, fork_id):
     return res if isinstance(res, dict) and res.get("action") not in (None, "unanswered") else None
 
 
+def _matches_recorded_page(job, row):
+    """Page picks name original files, even when the window shuffled them or showed only a subset."""
+    show, paths, kind = job["show"], job["paths"], row["card"]
+    card = show.get("card")
+    if not isinstance(card, dict) or card.get("kind") != kind or card.get("project") != row["project"]:
+        return False
+    if row.get("question") != job["question"] or row.get("paths") != paths or not all(isinstance(p, str) and p for p in paths):
+        return False
+    if show.get("refine") != row.get("refine"):
+        return False
+    if "refine" in show:
+        labels = show.get("labels")
+        if (kind != "refine" or type(show["refine"]) is not int or show["refine"] < 1
+                or not isinstance(labels, list) or len(labels) != len(paths) or labels != card.get("names")):
+            return False
+    if show.get("show_meta"):
+        return kind == "show" and isinstance(show["show_meta"], dict) and job["guess"] is None
+    return type(job["guess"]) is int and job["guess"] in job["order"]
+
+
+def _matches_recorded_choice(job, row):
+    """Only publish an older answer when the independent log identifies the same question, options and click."""
+    kind, order, guess = row.get("card"), job["order"], job["guess"]
+    if kind in cards_mod.OWN_ANSWER_KINDS or row.get("late") is not True:
+        return False
+    if any(row.get(k) != job["row"].get(k) for k in ("event", "fork_id", "project", "card", "build", "question", "paths")):
+        return False
+    if (row.get("project") != job["project"] or row.get("question", job["question"]) != job["question"]
+            or job["moment"].get("question") != job["question"]
+            or "guessed" not in row or type(row["guessed"]) is not type(guess) or row["guessed"] != guess):
+        return False
+    if (not order or row.get("shown_order") != order or not all(type(i) is int for i in row["shown_order"])
+            or not all(type(i) is int and 0 <= i < job["n"] for i in order) or len(set(order)) != len(order)
+            or (row["action"] == "asked") != (row.get("chosen") is not None)
+            or (row.get("chosen") is not None and row["chosen"] not in order)):
+        return False
+    if kind in cards_mod.PAGE_KINDS:
+        return _matches_recorded_page(job, row)
+    if kind not in cards_mod.WORD_KINDS or job["show"].get("refine") or job["show"].get("show_meta"):
+        return False
+    recorded = row.get("paths", list(cards_mod.KINDS[kind][2] or ()))
+    return type(guess) is int and guess in order and recorded == job["paths"] and _buttons_match(job, kind)
+
+
 def _answered(state, job):
     """True = the person answered this deferred card: never show it again or close it as unanswered. A worker stopped between
     saving the click and publishing it left the ask queued, so the click (its fork row) is published here. Hold the state lock."""
@@ -1672,6 +1815,8 @@ def _answered(state, job):
         picked = isinstance(chosen, int) and not isinstance(chosen, bool) and 0 <= chosen < len(paths)
         if row.get("event") == "fork" and row.get("fork_id") == fid and row.get("action") in ("asked", "none", "note") \
                 and (picked or chosen is None):
+            if "seal" not in job and not _matches_recorded_choice(job, row):
+                return False
             out = {"action": "done" if row.get("done") else row["action"], "chosen": chosen, "note": row.get("note"),
                    "chosen_path": paths[chosen] if picked else None, "show_action": row.get("show_action")}
             _publish_late(state, job, out, bool(row.get("after_build")))
@@ -1699,7 +1844,7 @@ def run_later(state, fork_id, runner=None, spawner=None, timeout=None):
     runner = runner or default_runner
     try:
         while True:
-            job = state.read_json(_later_rel(fork_id), None)
+            job = _later_job(state, fork_id)
             if not job:
                 return "gone"
             with state.lock():
@@ -1893,7 +2038,7 @@ def close_build_later(state, project, build, ended=False):
     key = builds_mod.safe(build)
     out = []
     for fid in _later_ids(state):
-        job = state.read_json(_later_rel(fid), None) or {}
+        job = _later_job(state, fid) or {}
         if job.get("project") != project or (job.get("row") or {}).get("build") not in (key, build):
             continue
         if ended and not _build_finished(state, job):
@@ -1931,8 +2076,9 @@ def take_later(state, fork_ids):
             if session is not None and (not FORK_ID.fullmatch(session) or _owner(state.root, fid) != session):
                 continue
             res = state.read_json(rel, None)
-            job = None if res else state.read_json(_later_rel(fid), None)
-            if job and _answered(state, job):        # answered, but its worker was stopped before it published: published now
+            job = None if res else _later_job(state, fid)
+            # answered, but its worker was stopped before it published: published now. A damaged card was closed: that is its answer
+            if not res and (not job or _answered(state, job)):
                 res = state.read_json(rel, None)
             if not res or (session is not None and (not isinstance(res, dict) or res.get("fork_id") != fid)):
                 continue
@@ -1952,7 +2098,7 @@ def later_status(state, fork_ids=None, project=None):
     if fork_ids:
         picks = take_later(state, fork_ids)
         got = {p["fork_id"] for p in picks}
-        waiting = [f for f in fork_ids if f not in got and state.read_json(_later_rel(f), None)]
+        waiting = [f for f in fork_ids if f not in got and _later_job(state, f)]
         unknown = [f for f in fork_ids if f not in got and f not in waiting]
         out = {"action": "later", "picks": picks, "waiting": waiting,
                "why": "%d pick(s) arrived (apply those with change = true), %d still waiting for the person" % (len(picks), len(waiting))}
@@ -1961,12 +2107,13 @@ def later_status(state, fork_ids=None, project=None):
         return out
     d = state.path(LATER)
     waiting, arrived = [], []
-    still = {fid + ".json" for fid in _later_ids(state)}       # an answered card whose ask was left behind is not waiting
+    # an answered card whose ask was left behind is not waiting; a damaged one is closed by this read and listed as arrived
+    still = {fid + ".json": job for fid in _later_ids(state) for job in [_later_job(state, fid)] if job}
     if os.path.isdir(d):
         for name in sorted(os.listdir(d)):
             if not name.endswith(".result.json") and name not in still:
                 continue
-            r = state.read_json("%s/%s" % (LATER, name), None) or {}
+            r = still.get(name) or state.read_json("%s/%s" % (LATER, name), None) or {}
             if project is not None and r.get("project") != project:
                 continue
             item = {"fork_id": r.get("fork_id"), "project": r.get("project"), "question": r.get("question")}
@@ -1978,8 +2125,9 @@ def later_status(state, fork_ids=None, project=None):
 def _resume_later(state, later_spawner):
     """A deferred ask whose background step died (or never started) gets one started. Never waits."""
     for fid in _later_ids(state):
-        if (state.read_json(_later_rel(fid), None) or {}).get("held"):
-            continue                                 # lane 20b review: a held card waits for him (the pill), never for a step
+        job = _later_job(state, fid)
+        if not job or job.get("held"):               # closed just now, or (lane 20b review) held: it waits for him, never for a step
+            continue
         fd = _later_lock(state, fid)
         if fd is None:
             continue                                 # its step is alive

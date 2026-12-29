@@ -205,6 +205,10 @@ never collected as unanswered, also when the step that showed it was stopped rig
 section of its page. `ghost-fork tour` opens one window of each kind with sample content and keeps the answers in a throwaway folder.
 Lane 19b: the `loop_back` command carries `--build` when the ask had one (run it as given, so `finish` collects it). A card left on
 "Decide later" or unanswered comes back at most 3 times, build or no build; then `later --fork-id` returns it as `unanswered`.
+A waiting card is saved with a fingerprint of itself. When its file no longer matches (it changed on disk, holds no card, is
+another card's file, or was saved by a version without the fingerprint), the card is never shown and no answer is taken from it:
+`later --fork-id` returns `action: "unanswered"` with `pick`, `chosen` and `guess` null, no `project` or `question`, and a `why`
+that says so. Nothing was picked and nothing is approved: ask again with a fresh card if you still need the answer.
 `ask --section` checks the selector on every option's page as it is drawn (it waits up to a second for a section added by a script,
 and finds one inside a page that scrolls in a shell). A selector that is not valid CSS, or matches nothing drawn on an option, is
 `{"action": "error"}` naming the selector and the options: nothing is shown, never the top of the page in its place.
