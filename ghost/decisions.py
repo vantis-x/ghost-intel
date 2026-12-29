@@ -92,21 +92,36 @@ def _shown(r):
     return len(opts) if isinstance(opts, list) and opts else len(_descs(r))
 
 
+def a_time(t, now=None):
+    """t when it is a time that has passed, else None (text, a flag, not a number, or a time still to come)."""
+    ok = isinstance(t, (int, float)) and not isinstance(t, bool) and 0 < t <= (time.time() if now is None else now)
+    return t if ok else None
+
+
+def answered(r, now=None):
+    """When the person answered this fork row (fork.py reads the clock while the card still holds the picker and keeps it on the
+    row as answered_at), or None: a row saved before that was kept, or a value that is no time."""
+    return a_time(r.get("answered_at"), now)
+
+
 def _picks(state, project=None):
-    """{fork_id: its last row} for every answered taste or refine pick (of `project`, when given). A card written twice is one card."""
-    last = {}
-    for r in state.read_jsonl("forks.jsonl"):
-        if (project is not None and r.get("project") != project) or not _txt(r.get("fork_id")):
+    """{fork_id: its last row} for every answered taste or refine pick (of `project`, when given), in the order the person
+    answered them. A card written twice is one card. A row is written after its prediction, so a slow session's row can land under
+    a newer answer's: the order is answered_at, never the place in the log. A row with none counts as answered where it sits in the
+    log (after every answer above it)."""
+    last, top, now = {}, 0, time.time()
+    for i, r in enumerate(state.read_jsonl("forks.jsonl")):
+        at = answered(r, now)
+        top = max(top, at or 0)
+        if (project is not None and r.get("project") != project) or not _txt(r.get("fork_id")) or r.get("event") != "fork":
             continue
         ch = r.get("chosen")
-        if r.get("event") == "fork" and r.get("fork_id") and \
-                r.get("action") == "asked" and (r.get("card") == "taste" or r.get("refine")) and isinstance(ch, int) and \
-                not isinstance(ch, bool) and 0 <= ch < _shown(r):
-            last.pop(r["fork_id"], None)
-            last[r["fork_id"]] = r
-        elif r.get("fork_id") in last and r.get("event") == "fork":
-            last.pop(r["fork_id"])                       # its last row is no pick (none of these, a late away): not a decision
-    return last
+        pick = r.get("action") == "asked" and (r.get("card") == "taste" or r.get("refine")) and isinstance(ch, int) and \
+            not isinstance(ch, bool) and 0 <= ch < _shown(r)
+        when = (at or top, i)
+        if r["fork_id"] not in last or when > last[r["fork_id"]][0]:
+            last[r["fork_id"]] = (when, r if pick else None)   # its last answer is no pick (none of these, a late away): not a decision
+    return {fid: r for fid, (_, r) in sorted(last.items(), key=lambda kv: kv[1][0]) if r is not None}
 
 
 def _moved(learned, row):

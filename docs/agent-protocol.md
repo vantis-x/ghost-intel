@@ -274,8 +274,11 @@ or "said in chat"), `about` (the carried-over choice a `--changes` decision chan
 later on the same page (where they disagree, the later one wins). His card picks of taste and refine cards count; none of these, a
 note with no pick, an unanswered card, Ghost Intel's own act and a pick whose options differed only in look do not: options rated
 apart on no `amount`, `structure`, `word_push` or `length`, by the learn record, else by the option ratings on the fork row (with
-neither, the entry is marked `picture`). A card the agent said in words counts even if its options differed only in look. The same question asked again on the same page (and section) keeps the newer pick; refine rounds stack, so
-none retires another.
+neither, the entry is marked `picture`). A card the agent said in words counts even if its options differed only in look. The same question asked again on the same page (and section) keeps the newer pick: the one answered last, by the
+`answered_at` on its fork row (the time the card was answered, read while it still held the picker). A session that waits long
+for its prediction writes its row after a newer answer's and is still the older answer. A row with no `answered_at` (saved before
+it was kept, or holding a value that is no time that has passed) counts as answered where it sits in the log. Refine rounds
+stack, so none retires another.
 Never another project's. A torn line in a log is skipped, never hiding the rows around it.
 `decided_before_rule` says how to use it: reuse only for the same job, else ask (with it as `--usual` when close). In a blind
 build with earlier decisions, the plan keeps lane 33's `spot_check` fork and adds `spot_check_before`: code cannot know whether a

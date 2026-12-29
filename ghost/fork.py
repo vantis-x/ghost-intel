@@ -33,7 +33,7 @@ import argparse, base64, contextlib, fcntl, hashlib, io, json, math, os, random,
 
 import html as html_mod
 
-from ghost import builds as builds_mod, cardcheck as cardcheck_mod, cards as cards_mod, dials as dials_mod, focus as focus_mod, gate as gate_mod, learn as learn_mod, links as links_mod, llm as llm_mod, memory as memory_mod, predict as predict_mod, review as review_mod, see as see_mod, window as window_mod
+from ghost import builds as builds_mod, cardcheck as cardcheck_mod, cards as cards_mod, decisions as decisions_mod, dials as dials_mod, focus as focus_mod, gate as gate_mod, learn as learn_mod, links as links_mod, llm as llm_mod, memory as memory_mod, predict as predict_mod, review as review_mod, see as see_mod, window as window_mod
 from ghost.state import REPO, State, StateNameError
 from ghost.wake import SESSION_ENV, WAKE_SESSION_ENV, _owner
 
@@ -218,6 +218,7 @@ def default_runner(moment_path, timeout, kind="live", not_before=0.0):
             watch = window_mod.feedback_should_yield if about.get("feedback") else lambda: _gone(away)
             # the window inherits the lock: if this ask is killed while the window is open, the lock stays held until the window closes
             p = _window_proc(cmd, timeout, lock_fd, watch)
+            answered_at = time.time()                # read while this ask still holds the picker: the next card is answered after it
     except window_mod.Away:
         return {"away": True, "waited": True}
     except window_mod.Cancelled:
@@ -238,9 +239,17 @@ def default_runner(moment_path, timeout, kind="live", not_before=0.0):
         win = json.loads(lines[-1])
     except (IndexError, ValueError):
         raise ForkError("the window printed no answer I could read")
-    if isinstance(win, dict) and not win.get("timed_out"):
-        window_mod._touch()                              # an answer (a click, None, Decide later) = the person is here: no longer away
+    if isinstance(win, dict):
+        win = _Answer(win)
+        win.answered_at = answered_at
+        if not win.get("timed_out"):
+            window_mod._touch()                          # an answer (a click, None, Decide later) = the person is here: no longer away
     return win
+
+
+class _Answer(dict):
+    """The window's answer as it printed it. When it came rides beside it (answered_at), never among its keys."""
+    answered_at = None
 
 
 def _gone(away):
@@ -1058,6 +1067,8 @@ def _pick_folder():
 
 def _take_click(win, order, get_pred, moment, row, base, paths, n, project, fork_id, state, spawner, show, where=None):
     """The person answered the window: save the click, learn from it (inline, or handed to `spawner`), write the fork row."""
+    # read before the wait for the prediction: a slow session writes its row late, and that row must not pass for the newer answer
+    at = decisions_mod.a_time(getattr(win, "answered_at", None)) or time.time()
     pos = win.get("chosen")
     done = bool(win.get("done")) and bool((show or {}).get("done_label"))     # "This is it": no change wanted (learned as none of these)
     sig_in = win.get("signals") if isinstance(win.get("signals"), dict) else {}
@@ -1080,7 +1091,7 @@ def _take_click(win, order, get_pred, moment, row, base, paths, n, project, fork
     note = learn_mod.clean_note(win.get("note"))
     _note_data(_noted(click, note), win)
     row.update(action="note" if note_only else "none" if chosen is None else "asked", chosen=chosen, ms_to_pick=win.get("ms_to_pick"),
-               shown_order=order)
+               shown_order=order, answered_at=at)
     if win.get("key") in CARD_KEYS:                  # a card answered from the keyboard: which key (1 to 4, return), kept like any signal
         click["key"] = row["key"] = win["key"]
     if (show or {}).get("blind"):
@@ -3872,7 +3883,6 @@ def _command(argv, runner, spawner):
             except ValueError as e:
                 raise ForkError(str(e))
         elif args.cmd in ("decided", "reused"):
-            from ghost import decisions as decisions_mod
             try:
                 out = decisions_mod.said(state, args.project, args.what, args.why, args.build, args.replaces, args.changes,
                                         args.card) if args.cmd == "decided" \
