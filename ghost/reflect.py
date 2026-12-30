@@ -91,7 +91,7 @@ def cards(state, project, build=None, since=0):
     from . import builds as builds_mod
     key = builds_mod.safe(build) if build else None
     forks = {r.get("fork_id"): r for r in state.read_jsonl("forks.jsonl") if r.get("event") == "fork"}
-    rec = [r for r in state.read_jsonl("record.jsonl") if r.get("project") == project and r.get("pick_id")]
+    rec = [r for r in state.read_jsonl("record.jsonl") if memory.same_project(r.get("project"), project) and r.get("pick_id")]
     rec = rec[since:] if key is None else rec
     labels = {}
     if key:
@@ -238,7 +238,7 @@ def apply(j, state, project, cs, rows=None):
             elif op == "add":
                 done.append(_add(sh, ln, a, ev, is_noted, kind, touched, named))
         cursor = dict(state.read_json(REFLECT_FILE, {}) or {})
-        mine = [r for r in state.read_jsonl("record.jsonl") if r.get("project") == project and r.get("pick_id")]
+        mine = [r for r in state.read_jsonl("record.jsonl") if memory.same_project(r.get("project"), project) and r.get("pick_id")]
         cursor[memory.safe_name(project)] = {"rows": len(mine) if rows is None else rows, "at": time.time(), "done": done[-ACTIONS_MAX:]}
         files = [[ln.rel, ln.snapshot()], [sh.rel, sh.snapshot()], [REFLECT_FILE, cursor]]
         journal = {"jid": "reflect:%s:%s" % (memory.safe_name(project), uuid.uuid4().hex[:8]), "files": files,
@@ -379,6 +379,7 @@ def _run(state, project, build, since, claim):
     """The run itself; the caller holds WRITER_LOCK. The cursor is claimed (moved to the rows this run reads) under the state lock
     BEFORE the model call, so a writer started meanwhile finds nothing new, and a pick recorded during the call counts toward the
     next one. claim gets {"rows": n} once claimed. A call cap gives the claim back: it is not a failure, the rows wait."""
+    memory.require_keys(state)
     key = memory.safe_name(project)
     with state.lock():
         cursor = dict(state.read_json(REFLECT_FILE, {}) or {})
@@ -388,7 +389,7 @@ def _run(state, project, build, since, claim):
         prompt, cs = prompt_for(state, project, build, since)
         if not cs:
             return {"skipped": "no cards to reflect on"}
-        claim["rows"] = len([r for r in state.read_jsonl("record.jsonl") if r.get("project") == project and r.get("pick_id")])
+        claim["rows"] = len([r for r in state.read_jsonl("record.jsonl") if memory.same_project(r.get("project"), project) and r.get("pick_id")])
         cursor[key] = dict(old or {}, rows=claim["rows"], at=time.time())
         state.write_json(REFLECT_FILE, cursor)
     kw = {"model": WRITER_MODEL} if WRITER_MODEL else {}
@@ -409,8 +410,9 @@ def _run(state, project, build, since, claim):
 
 def weight_since(state, project):
     """Importance of the project's picks since the last reflect: a note weighs NOTE_WEIGHT, any other pick 1."""
+    memory.require_keys(state)
     cur = int(((state.read_json(REFLECT_FILE, {}) or {}).get(memory.safe_name(project)) or {}).get("rows") or 0)
-    mine = [r for r in state.read_jsonl("record.jsonl") if r.get("project") == project and r.get("pick_id")]
+    mine = [r for r in state.read_jsonl("record.jsonl") if memory.same_project(r.get("project"), project) and r.get("pick_id")]
     return sum(NOTE_WEIGHT if learn_mod.clean_note(r.get("note")) else 1 for r in mine[cur:])
 
 
@@ -434,7 +436,7 @@ def maybe(state, project, folder=None):
     except Exception as e:
         with state.lock():                                      # still inside WRITER_LOCK when it was taken (finally runs after this)
             cursor = dict(state.read_json(REFLECT_FILE, {}) or {})
-            mine = [r for r in state.read_jsonl("record.jsonl") if r.get("project") == project and r.get("pick_id")]
+            mine = [r for r in state.read_jsonl("record.jsonl") if memory.same_project(r.get("project"), project) and r.get("pick_id")]
             cursor[memory.safe_name(project)] = {"rows": claim.get("rows", len(mine)), "at": time.time(),
                                                  "failed": "%s: %s" % (type(e).__name__, e)}
             state.write_json(REFLECT_FILE, cursor)

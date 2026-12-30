@@ -199,9 +199,8 @@ def _item(r):
     return out + (UNSURE if not r["firm"] else "")
 
 
-def ended_rows(state, project):
+def ended_rows(state, own):
     """Lane 20c: the newest "how it ended" lines, at most memory.ENDED_MAX: this project's first, then other projects' newest."""
-    own = memory.safe_name(project)
     rows = []
     folder = state.path("lean")
     names = sorted(f[:-5] for f in os.listdir(folder) if f.endswith(".json")) if os.path.isdir(folder) else []
@@ -212,7 +211,7 @@ def ended_rows(state, project):
                 rows.append((name != own, -float(e.get("at") or 0), name, e))
     out = []
     for other, _, name, e in sorted(rows, key=lambda r: r[:2])[:memory.ENDED_MAX]:
-        out.append({"text": clean(e["text"]) + (" (%s)" % clean(name) if other else "")})
+        out.append({"text": clean(e["text"]) + (" (%s)" % clean(memory.key_label(name)) if other else "")})
     return out
 
 
@@ -263,10 +262,14 @@ def receipt(state):
 def render(state, project, with_receipt=False):
     """The intent page for this project, as markdown. with_receipt=True puts the receipt line first (ghost-page print only: a saved page
     or a memory file would carry stale counts). The receipt counts toward the caps."""
+    return _render(state, project, memory.safe_name(project), with_receipt)
+
+
+def _render(state, project, key, with_receipt=False):
     top = receipt(state) if with_receipt else None
-    sheet_mem, lean_mem = memory.sheet(state), memory.lean(state, project)
+    sheet_mem, lean_mem = memory.sheet(state), memory.lean_at(state, key)
     kept, mine, _overridden = memory.effective_lines(sheet_mem, lean_mem, same_place=True)   # the project lean wins on the same topic and place
-    kind = memory.project_kind(state, project)
+    kind = memory.project_kind(state, project, key)
     order = weight(kind, sheet_mem.pick_no)
     # lane 22a: the sheet lines that matter most to THIS build first (see weight): every line he taught that holds here, up to
     # PAGE_SHEET_MAX; the others (a line from one quiet pick, or a firm one about another kind of work, lane 21d) fill only up to
@@ -281,7 +284,7 @@ def render(state, project, with_receipt=False):
     rows = merge(_rows(standing, sheet_mem.pick_no, False, order, True) + _rows(kept, sheet_mem.pick_no, False, order)
                  + _rows(mine, lean_mem.pick_no, True, weight(kind, lean_mem.pick_no, True)))
     hist = history_rows(sheet_mem, lean_mem)
-    ended = ended_rows(state, project)
+    ended = ended_rows(state, key)
     page = _layout(rows, hist, top, ended)
     while hist and not _fits(page):
         hist.pop()                                               # the history summary leaves before any intent line
@@ -309,10 +312,10 @@ def render(state, project, with_receipt=False):
     return page
 
 
-def write(state, project):
+def write(state, project, *, by_key=False):
     """Save the page to <state>/pages/<project>.md (temp file, then rename). Returns the path."""
-    page = render(state, project)
-    name = os.path.splitext(os.path.basename(memory.lean(state, project).rel))[0]      # the same safe name as the lean file
+    name = memory.stored_key(project) if by_key else memory.safe_name(project)
+    page = _render(state, memory.key_label(name) if by_key else project, name)
     folder = state.dirs(state.path("pages"))
     path = os.path.join(folder, name + ".md")
     fd, tmp = tempfile.mkstemp(dir=folder, prefix=name + ".", suffix=".tmp")
@@ -326,16 +329,44 @@ def write(state, project):
     return path
 
 
+def session(raw, state_dir=None):
+    """What hooks/session-start.sh asks at a session start, the hook's JSON in: (the project's name, its folder, its key, the name
+    of its seed notice mark, the page). The name is read from the JSON as JSON, so a folder name with any character in it is that
+    folder's own name; the key is ghost/memory.py's, so the hook cleans nothing itself. The mark is "" once an older version said
+    the notice; the page is "" when it cannot be made."""
+    try:
+        told = json.loads(raw.decode("utf-8", "surrogateescape")) if raw.strip() else {}
+    except ValueError:
+        told = {}
+    cwd = told.get("cwd") if isinstance(told, dict) else None
+    folder = cwd if isinstance(cwd, str) and cwd else os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
+    name = os.environ.get("GHOST_PROJECT") or os.path.basename(folder.rstrip(os.sep))
+    if not name.strip():
+        return "", folder, "", "", ""
+    key, mark, page = memory.safe_name(name), "", ""
+    try:
+        state = State(state_folder(state_dir))
+        page = render(state, name, with_receipt=True)
+        mark = "" if os.path.lexists(state.path("notices", memory.old_notice(name))) else "seed-" + key
+    except Exception as e:                                   # the hook still gets the name and the key: the rule is said either way
+        sys.stderr.write("ghost-page: %s\n" % (e.strerror if isinstance(e, OSError) and e.strerror else e))
+    return name, folder, key, mark, page
+
+
 def main(argv=None):
     from ghost import adapters
     ap = argparse.ArgumentParser(prog="ghost-page", description="The one-page intent page an agent loads.")
-    ap.add_argument("command", choices=("print", "write", "install", "uninstall"))
+    ap.add_argument("command", choices=("print", "write", "install", "uninstall", "session"))
     ap.add_argument("--project", help="the project (needed by print, write and install)")
+    ap.add_argument("--by-key", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument("--state", help="state folder (default: GHOST_STATE, else %s)" % DEFAULT_STATE)
     ap.add_argument("--agent", choices=adapters.CHOICES, help="install/uninstall: whose memory file (claude CLAUDE.md, codex AGENTS.md, "
                     "gemini GEMINI.md, cursor .cursor/rules/ghost-intel.mdc, or all)")
     ap.add_argument("--dir", default=".", help="install/uninstall: the folder holding that file (default: the current folder)")
     a = ap.parse_args(argv)
+    if a.command == "session":
+        sys.stdout.buffer.write(b"\0".join(x.encode("utf-8", "surrogateescape") for x in session(sys.stdin.buffer.read(), a.state)))
+        return 0
     if a.command != "uninstall" and a.project is None:
         ap.error("the following arguments are required: --project")
     if a.command in ("install", "uninstall") and not a.agent:
@@ -348,7 +379,7 @@ def main(argv=None):
         state = State(state_folder(a.state))
         if a.command == "install":
             return _report(adapters.install(state, a.project, a.agent, a.dir))
-        out = render(state, a.project, with_receipt=True) if a.command == "print" else write(state, a.project) + "\n"
+        out = render(state, a.project, with_receipt=True) if a.command == "print" else write(state, a.project, by_key=a.by_key) + "\n"
         sys.stdout.buffer.write(out.encode("utf-8"))        # UTF-8 even when the caller's locale is plain ASCII
     except Exception as e:                                   # nothing on stdout: an agent must not read an error as intent
         sys.stderr.write("ghost-page: %s\n" % (e.strerror if isinstance(e, OSError) and e.strerror else e))

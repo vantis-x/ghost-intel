@@ -10,7 +10,7 @@ and prints right or wrong for both, side by side, with totals. First line: PRACT
 """
 import json, os, re, shutil, tempfile
 
-from . import blind, diary as diary_mod, gate as gate_mod, learn as learn_mod, llm, predict as predict_mod, referee as referee_mod
+from . import blind, diary as diary_mod, gate as gate_mod, learn as learn_mod, llm, memory, predict as predict_mod, referee as referee_mod
 from .state import State, true_path
 
 NOTES_SYS = (
@@ -142,7 +142,7 @@ def compare(src, project=None, max_calls=60, fix_seconds=None):
     """fix_seconds None = print only the guess table (what the library always did). A number = add the outcome table after it."""
     src = true_path(os.path.expanduser(src))
     forks = [r for r in _rows(os.path.join(src, "forks.jsonl")) if r.get("event") == "fork" and r.get("action") == "asked"
-             and r.get("chosen") is not None and (project is None or r.get("project") == project)]
+             and r.get("chosen") is not None and (project is None or memory.same_project(r.get("project"), project))]
     rec = {r.get("pick_id"): r for r in _rows(os.path.join(src, "record.jsonl"))}
     tmp = tempfile.mkdtemp(prefix="ghost-compare-")
     saved = (llm.call_cap, llm.calls_made)

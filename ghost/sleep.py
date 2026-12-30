@@ -138,6 +138,7 @@ def _tidy_all(state, dry_run, report):
         source = _View(state)
         projects = _lean_names(state, source.files)
     else:
+        memory.require_keys(state)
         learn_mod.recover(state)   # a cut-off learn must finish first, or it would later write the old lines back over tonight's work
         source = state
         projects = _lean_names(state)
@@ -187,7 +188,8 @@ def _write_pages(state, projects, dry_run):
     failed = []
     for p in projects:
         try:
-            r = subprocess.run([PAGE_CMD, "write", "--project", p, "--state", state.root], stdin=subprocess.DEVNULL,
+            args = ["--by-key", "--project=" + p] if "~" in p or p.startswith("-") else ["--project", p]
+            r = subprocess.run([PAGE_CMD, "write", *args, "--state", state.root], stdin=subprocess.DEVNULL,
                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=PAGE_TIMEOUT, env=env)
             if r.returncode != 0:
                 failed.append("%s: exit %d" % (p, r.returncode))
@@ -210,7 +212,7 @@ def run(state, dry_run=False):
             report["notes_waiting"] = len(learn_mod.notes_waiting(state, True))
         except Exception as e:
             report["errors"]["notes"] = "%s: %s" % (type(e).__name__, e)
-        projects = _lean_names(state)
+        projects = []
         try:
             projects = _tidy_all(state, dry_run, report)
         except Exception as e:             # the cut-off learn could not be finished or read: leave every memory as it is

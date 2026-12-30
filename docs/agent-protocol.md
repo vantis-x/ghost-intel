@@ -133,7 +133,7 @@ liked to show), `torn_expected`. Keep the `fork_id`. There is no fixed number of
 `chance_low` clears 70. History never counts toward that: it is context text only.
 Numbers start at 0: 0 = the first file you listed, 1 = the second, and so on.
 
-Optional: `--build <name>` ties the fork to a build (counted by `finish`). Build names are matched ignoring case and punctuation
+Optional: `--build <name>` ties the fork to a build (counted by `finish`). Build names are matched ignoring case
 ("Alex build #1" and "alex-build-1" are the same build). `--base` (refine, satisfied) must be a localhost address, like `--current`.
 
 ## Cards: ship it, rename, approve, before and after, assign, review
@@ -411,7 +411,7 @@ at the end of its cheat sheet; that is the only way history can matter.
 
 It is off by default and runs by itself only with `GHOST_AUTOSEED=1` (or true, yes, on). Then the first session in a project that
 has no seed record (`<state>/seeds/<project>.json`) starts it in the background from the SessionStart hook; the hook does not wait.
-With it off, that first session prints one line, once per project (`<state>/notices/seed-<project>-<hash>`), naming the seed,
+With it off, that first session prints one line, once per project (`<state>/notices/seed-<project key>`), naming the seed,
 `ghost-fork seed --project <name> --dry-run` and how to turn it on. It reads the last 90 days of the repo's UI commits (`git log` and
 `git show` only) and the repo's own notes (CLAUDE.md, AGENTS.md, README.md, .md files named for design, brand, copy, style,
 look, voice, tone or ui), and writes context lines such as "Tends to go square on corners: 20 of 20 UI changes in alpha went that

@@ -98,6 +98,16 @@ EXAMPLES = {
         "def f(state):\n    with state.open_private(state.path('x')) as h:\n        h.write('x')",
         "def f(folder):\n    open(folder + '/page.html', 'w').write('x')",
     ]),
+    "project-key": ("ghost/x.py", [
+        "import re\ndef f(project):\n    return re.sub(r'[^a-z0-9_-]', '', project.lower())",
+        "import re\ndef f(name):\n    return re.sub(r'[^a-z0-9_-]+', '-', str(name or '').lower())[:80]",
+        "def f(rows, project):\n    return [r for r in rows if r.get('project') == project]",
+        "def f(names, project):\n    return project not in names",
+    ], [
+        "def f(rows, project):\n    return rows if project is None else []",
+        "def f(c):\n    return c.get('project') in (None, '')",
+        "import re\ndef f(topic):\n    return re.sub(r'[^a-z_]', '', topic.lower())",
+    ]),
     "link-parent": ("ghost/x.py", [
         "import os\ndef f(p):\n    return os.path.abspath(os.path.expanduser(p))",
         "import os\ndef f(paths):\n    return [os.path.abspath(os.path.expanduser(p)) for p in paths]",

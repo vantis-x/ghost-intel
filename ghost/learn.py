@@ -165,7 +165,7 @@ def check_reply(out):
 
 def _commit(state, journal):
     """Do the writes the journal lists. Every step is safe to repeat: files are overwritten whole, rows are written once per key."""
-    for rel, data in journal["files"]:
+    for rel, data in memory.journal_files(state, journal):
         state.write_json(rel, data)
     for rel, rows in (("archive.jsonl", journal["archive"]), ("record.jsonl", journal["record"])):
         have = {r.get("jid") for r in state.read_jsonl(rel)}
@@ -181,11 +181,14 @@ def _commit(state, journal):
 
 def recover(state):
     """Finish a learn that was cut off after its commit. True if there was one."""
-    journal = state.read_json(JOURNAL, None)
-    if not journal:
+    if not os.path.lexists(state.path(JOURNAL)):
         return False
-    _commit(state, journal)
-    return True
+    with state.lock():
+        journal = state.read_json(JOURNAL, None)
+        if not journal:
+            return False
+        _commit(state, journal)
+        return True
 
 
 def _already(state, sh, pick_id):
@@ -440,7 +443,7 @@ def notes_waiting(state, project=None):
             continue
         if isinstance(owned.get(pid), dict) and (owned[pid].get("owner") or owned[pid].get("failed")):
             continue
-        if r.get("jid") or (project and r.get("project") != project and project is not True):
+        if r.get("jid") or (project and not memory.same_project(r.get("project"), project) and project is not True):
             continue                           # a learn already wrote this row (it read the note)
         seen.add(pid)
         out.append(r)

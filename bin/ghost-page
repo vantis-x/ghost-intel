@@ -5,6 +5,7 @@
 #   /path/to/vantis/bin/ghost-page install --project NAME --agent claude|codex|gemini|cursor|all [--dir FOLDER]
 #   /path/to/vantis/bin/ghost-page uninstall --agent claude|codex|gemini|cursor|all [--dir FOLDER]
 #       the page inside one marked block of that agent's own memory file (ghost/adapters.py); one "<status> <file>" line each
+#   /path/to/vantis/bin/ghost-page session < the SessionStart hook's JSON     for hooks/session-start.sh: name, folder, key, mark, page
 # A failure prints nothing on stdout, one line on stderr, and exits non-zero.
 # GHOST_PYTHON swaps the Python; the default is the repo's own .venv, else python3.
 SELF="$0"

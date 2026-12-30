@@ -25,22 +25,19 @@ seed_on() {
 autoseed() {
   seed_on && [ -x "$home/bin/ghost-fork" ] && [ -n "$name" ] || return 0
   # nothing to start when this project is recorded AND the one-time move of lane 8 history to the general context has run (one stat each)
-  [ -e "$st/seeds/$safe.json" ] && [ -e "$st/seeds/_migrated-lane10.json" ] && return 0
+  [ -n "$key" ] && [ -e "$st/seeds/$key.json" ] && [ -e "$st/seeds/_migrated-lane10.json" ] && return 0
   ("$home/bin/ghost-fork" autoseed --project "$name" --dir "$dir" </dev/null >/dev/null 2>&1 &)
   return 0
 }
 
 # Off, and this project has no seed record: say ONE line, once per project, that the seed exists and how to try it. Said only when its
-# mark (<state>/notices/seed-<project>-<hash of the full name>, made private and only if it is not there yet) could be written, so it
-# is never said twice, and two projects whose names clean to the same word ("Blog Site", "blogsite", "café", "日本") each get their own.
+# mark (<state>/notices/seed-<the project's key>, made private and only if it is not there yet) could be written, so it is never said
+# twice, and two projects never share a mark: the key is one per project, however its name is spelled.
 seed_notice() {
-  seed_on || [ -z "$name" ] || [ ! -x "$home/bin/ghost-fork" ] || [ ! -d "$st" ] || [ -e "$st/seeds/$safe.json" ] && return 0
-  local mark
-  mark="$(printf '%s' "$name" | shasum -a 256 2>/dev/null | cut -c1-16)"
-  [ -n "$mark" ] || return 0
+  seed_on || [ -z "$name" ] || [ -z "$mark" ] || [ ! -x "$home/bin/ghost-fork" ] || [ ! -d "$st" ] || [ -e "$st/seeds/$key.json" ] && return 0
   # never through a link: a notices folder that is a link is refused, and set -C makes the file with O_EXCL, which no link passes
   (umask 077; set -C; { [ -d "$st/notices" ] || mkdir "$st/notices"; } && [ ! -L "$st/notices" ] \
-    && : > "$st/notices/seed-$safe-$mark") 2>/dev/null || return 0
+    && : > "$st/notices/$mark") 2>/dev/null || return 0
   local q
   q="$(printf '%s' "$name" | sed "s/'/'\\\\''/g")"
   case "$name" in *[!A-Za-z0-9._-]*) q="'$q'" ;; esac
@@ -49,27 +46,37 @@ seed_notice() {
 
 input=""
 [ -t 0 ] || input="$(cat 2>/dev/null)"
-# the session folder: "cwd" from the hook's JSON, else the project dir, else where we are
-dir="$(printf '%s' "$input" | grep -oE '"cwd"[[:space:]]*:[[:space:]]*"(\\.|[^"\\])*"' 2>/dev/null | head -n 1)"
-dir="${dir#*:}"
-dir="${dir#*\"}"
-dir="${dir%\"}"
-dir="${dir//\\\//\/}"
-[ -n "$dir" ] || dir="${CLAUDE_PROJECT_DIR:-$PWD}"
-name="${GHOST_PROJECT:-}"
-[ -n "$name" ] || name="$(basename -- "$dir" 2>/dev/null)"
 st="${GHOST_STATE:-}"
 [ -n "$st" ] || st="$HOME/.vantis/ghost_state"
 case "$st" in "~"/*) st="$HOME/${st#"~/"}" ;; esac
-safe="$(printf '%s' "$name" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9_-')"
-# a name with no a-z letter or digit has a key only ghost/memory.py makes (safe_name): no seed record is looked up for it here
-case "$safe" in *[a-z0-9]*) ;; *) safe="" ;; esac
-autoseed
+# One Python start answers what the hook needs about this session (ghost/page.py session): the project's name and folder as the hook's
+# JSON says them, its key (ghost/memory.py makes every key: this hook cleans no name), the name of its notice mark, then the page.
+session() {
+  [ -x "$home/bin/ghost-page" ] && printf '%s' "$input" | "$home/bin/ghost-page" session 2>/dev/null
+}
 
-if [ -n "$name" ] && [ -x "$home/bin/ghost-page" ]; then
-  page="$("$home/bin/ghost-page" print --project "$name" 2>/dev/null </dev/null)" || page=""
+session | {
+  name="" dir="" key="" mark="" page=""
+  IFS= read -r -d '' name && IFS= read -r -d '' dir && IFS= read -r -d '' key && IFS= read -r -d '' mark && page="$(cat)"
+  if [ -z "$key" ]; then
+    # no answer (a ghost-page that has no session command, or none): the folder as the JSON spells it and that page; with no key,
+    # ghost-fork autoseed looks for the record itself and no notice is said
+    dir="$(printf '%s' "$input" | grep -oE '"cwd"[[:space:]]*:[[:space:]]*"(\\.|[^"\\])*"' 2>/dev/null | head -n 1)"
+    dir="${dir#*:}"
+    dir="${dir#*\"}"
+    dir="${dir%\"}"
+    dir="${dir//\\\//\/}"
+    [ -n "$dir" ] || dir="${CLAUDE_PROJECT_DIR:-$PWD}"
+    name="${GHOST_PROJECT:-}"
+    [ -n "$name" ] || name="$(basename -- "$dir" 2>/dev/null)"
+    mark="" page=""
+    if [ -n "$name" ] && [ -x "$home/bin/ghost-page" ]; then
+      page="$("$home/bin/ghost-page" print --project "$name" 2>/dev/null </dev/null)" || page=""
+    fi
+  fi
+  autoseed
   [ -n "$page" ] && printf '%s\n' "$page"
-fi
-seed_notice
-rule
+  seed_notice
+  rule
+}
 exit 0

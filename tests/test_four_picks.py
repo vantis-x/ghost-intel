@@ -140,14 +140,17 @@ class TestApprovalCardPage(WindowCase):
 
 # ---------------------------------------------------------------- 2. one memory per project name
 class TestProjectKeys(Base):
-    KEPT = {"MyApp": "myapp", "my app!": "myapp", "shop-tracker": "shop-tracker", "relay_landing 2": "relay_landing2",
-            "---": "---", "_": "_", "unknown": "unknown", None: "unknown", "": "unknown", "   ": "unknown",
-            "東京-app": "-app", "cafe\u0301": "cafe"}
+    KEPT = {"MyApp": "myapp", "My App": "myapp", "shop-tracker": "shop-tracker", "relay_landing 2": "relay_landing2",
+            "---": "---", "_": "_", "unknown": "unknown", None: "unknown", "": "unknown", "   ": "unknown"}
+    OWN = {"my app!": "myapp", "東京-app": "-app", "cafe\u0301": "cafe"}      # a name the plain key would lose a character of: its own key
 
     def test_names_with_no_plain_letter_or_digit_get_their_own_key_and_every_other_name_keeps_its_exact_one(self):
         for name, key in self.KEPT.items():
             with self.subTest(name=name):
                 self.assertEqual(memory.safe_name(name), key)
+        for name, start in self.OWN.items():
+            with self.subTest(name=name):
+                self.assertRegex(memory.safe_name(name), "^%s~[0-9a-f]{24}$" % re.escape(start))
         names = ["東京", "大阪", "!!!", "???", "🌲", "-!-", "-?-", "東-京", "京-東", "Жю"]
         keys = [memory.safe_name(n) for n in names]
         self.assertEqual(len(set(keys)), len(names), keys)
@@ -219,6 +222,9 @@ class TestSessionStartHookKey(HermeticCase):
         with open(os.path.join(home, "bin", "ghost-fork"), "w") as f:
             f.write('#!/bin/bash\nprintf \'%%s\\n\' "$*" >> "%s"\n' % pipe)
         os.chmod(os.path.join(home, "bin", "ghost-fork"), 0o755)
+        with open(os.path.join(home, "bin", "ghost-page"), "w") as f:      # the hook asks ghost-page for the project's key
+            f.write('#!/bin/bash\nexec "%s" "$@"\n' % os.path.join(REPO, "bin", "ghost-page"))
+        os.chmod(os.path.join(home, "bin", "ghost-page"), 0o755)
         for name in ("unknown.json", "shop.json", "_migrated-lane10.json"):
             with open(os.path.join(state, "seeds", name), "w") as f:
                 f.write("{}")
@@ -235,7 +241,7 @@ class TestSessionStartHookKey(HermeticCase):
             started += os.read(fd, 65536)
         started = started.decode()
         self.assertIn("autoseed --project 東京", started, "hooks/session-start.sh took seeds/unknown.json for this project's record: "
-                      "a name with no a-z letter or digit must leave `safe` empty so ghost-fork autoseed decides")
+                      "the hook must look for the record under the key ghost-page session gives (ghost/memory.safe_name)")
         self.assertNotIn("--project shop", started)                        # a plain name's own record still stops it at the hook
 
 

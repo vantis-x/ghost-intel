@@ -134,6 +134,7 @@ def _same(where):
 
 def _claims(state):
     """A pre-upgrade path can rule a folder out, but cannot establish ownership."""
+    memory.require_keys(state)
     d, out = state.path(DIR), {}
     names = {n.removesuffix(".prev") for n in os.listdir(d)} if os.path.isdir(d) else set()
     for n in sorted(names):
@@ -257,14 +258,15 @@ def stated(goal):
 
 
 def stated_goals(state):
-    """Lane 29: {project: every goal its builds stated that still passes the guard, oldest first by when it was stated}."""
+    """Lane 29: {project key: every goal its builds stated that still passes the guard, oldest first by when it was stated}."""
+    memory.require_keys(state)
     d, out = state.path("builds"), {}
     for n in sorted(os.listdir(d)) if os.path.isdir(d) else ():
         try:                                           # a half-written or odd build file is skipped, never a failed write
             r = state.read_json("builds/" + n, {}) if n.endswith(".json") else {}
             p, said = r["plan"], stated(r["plan"].get("goal"))[0]
             if said:
-                out.setdefault(r["project"], []).append((float(p.get("goal_at") or p.get("made") or 0), n, said))
+                out.setdefault(memory.safe_name(r["project"]), []).append((float(p.get("goal_at") or p.get("made") or 0), n, said))
         except (ValueError, TypeError, KeyError, AttributeError, OSError):
             continue
     return {k: list(dict.fromkeys(s for _, _, s in sorted(v))) for k, v in out.items()}
@@ -293,11 +295,12 @@ def _quote(words, *notes):
 def evidence(state):
     """Every answered card in the state: short id -> {"id", "project", "note"}."""
     fnotes = {f.get("fork_id"): f.get("note") for f in state.read_jsonl("forks.jsonl") if f.get("event") == "fork"}
-    out = {}
+    out, spelled = {}, {}                             # one spelling per project: "My App" and "myapp" never count as two projects
     for r in state.read_jsonl("record.jsonl"):
-        pid = r.get("pick_id")
+        pid, name = r.get("pick_id"), r.get("project")
         if pid and _sid(pid) not in out:
-            out[_sid(pid)] = {"id": pid, "project": r.get("project"), "note": learn_mod.clean_note(r.get("note") or fnotes.get(pid))}
+            name = spelled.setdefault(memory.safe_name(name), name) if isinstance(name, str) and name.strip() else name
+            out[_sid(pid)] = {"id": pid, "project": name, "note": learn_mod.clean_note(r.get("note") or fnotes.get(pid))}
     return out
 
 
@@ -343,7 +346,7 @@ def _evid(items, ev, project=None, names=()):
     for e in items if isinstance(items, list) else []:
         e = e if isinstance(e, dict) else {"card": e}
         sid, c = _sid(e.get("card")), ev.get(_sid(e.get("card")))
-        if not c or (project and c["project"] != project) or any(x["card"] == sid for x in out):
+        if not c or (project and not memory.same_project(c["project"], project)) or any(x["card"] == sid for x in out):
             continue
         words, saw = _quote(e.get("words"), c["note"]), _text(e.get("saw"), 90)
         out.append({"card": sid, "project": c["project"], "words": None if _named(words, names) else words,
@@ -370,12 +373,12 @@ def verify(j, ev, project, facts=None, ask=None, fonts=(), old=None, said=(), ev
         after = og.get("after") or max((ev[x]["id"] for l in old.get("project") or [] for x in _cards(l) if x in ev), default="")
         if not og.get("goal"):
             goal, sure, c = _text(said[0], GOAL_MAX), True, None
-        elif goal and c and c["project"] == project and c["id"] > after and \
+        elif goal and c and memory.same_project(c["project"], project) and c["id"] > after and \
                 not any(_copies(goal, s) for s in said if _text(s, GOAL_MAX) != og["goal"]):
             sure = False
         else:
             goal, sure, c = og["goal"], og.get("stated"), None
-        after = c["id"] if c else after or max((x["id"] for x in ev.values() if x["project"] == project), default="")
+        after = c["id"] if c else after or max((x["id"] for x in ev.values() if memory.same_project(x["project"], project)), default="")
     proj = {"goal": goal, "goal_words": _quote(p.get("goal_words"), ask), "asked": bool(ask), "lines": lines,
             "use": _text(p.get("use"), 200), "unknown": [u for u in (_text(x, 140) for x in p.get("unknown") or []) if u][:UNKNOWN_MAX],
             "vibe": _text(p.get("vibe"), 160) if facts else None, "serves": _text(re.sub(r"\s*\(?\blines?\s+\d+(?:\s*(?:,|and)\s*\d+)*\)?", "", memory.as_text(p.get("serves"))), 200) if facts else None}
@@ -400,7 +403,7 @@ def verify(j, ev, project, facts=None, ask=None, fonts=(), old=None, said=(), ev
         projects = sorted({x["project"] for x in e})
         ww, e = _reason(l.get("why_words") if clean_general(memory.as_text(l.get("why_words"))) else None, e, ev)
         e = _spread(e)
-        against = [x["card"] for x in _evid(l.get("against"), ev) if x["project"] not in projects]
+        against = [x["card"] for x in _evid(l.get("against"), ev) if not memory.among(x["project"], projects)]
         every = _quote(l.get("for_everything"), *[ev[x["card"]]["note"] for x in e])
         every = every if clean_general(every) else None
         if every and len(projects) < 2:               # it is what lets this line in: its card is never cut
@@ -441,11 +444,11 @@ def verify(j, ev, project, facts=None, ask=None, fonts=(), old=None, said=(), ev
     why.update({c: "its line (%s) was removed: card %s went the other way" % (o["what"], k) for o, k in gone + ggone for c in _cards(o)})
     why.update({c: "its line (%s) was cut by the cap, the weakest by backing" % l["what"] for l in cut + gcut for c in _cards(l)})
     left = {s: why.get(s) or "the writer gave no reason" for s, c in sorted(ev.items()) if c["note"] and s not in held}
-    proj["left_out"] = {s: w for s, w in left.items() if ev[s]["project"] == project}
+    proj["left_out"] = {s: w for s, w in left.items() if memory.same_project(ev[s]["project"], project)}
     nots = moved + [t for t in (_text(x, 140) for x in g.get("not_general") or []) if clean_general(t)]
     how = _text(g.get("how"), 220)
     return proj, {"lines": keep, "how": how if clean_general(how) else "", "not_general": nots[:UNKNOWN_MAX + 2],
-                  "left_out": {s: w for s, w in left.items() if ev[s]["project"] not in set(old.get("filed") or ()) | {project}}}
+                  "left_out": {s: w for s, w in left.items() if not memory.among(ev[s]["project"], set(old.get("filed") or ()) | {project})}}
 
 
 def _key(t):
@@ -505,7 +508,7 @@ def _settle(new, old, do, ev, prefix, own=None):
     for i, o in list(rest.items()):
         d = acts.get(i) or {}
         c = ev.get(_sid(d.get("card"))) if d.get("do") == "remove" else None
-        if c and _sid(c["id"]) not in _cards(o) and (not own or c["project"] == own and
+        if c and _sid(c["id"]) not in _cards(o) and (not own or memory.same_project(c["project"], own) and
                                                      c["id"] > max((ev[x]["id"] for x in _cards(o) if x in ev), default="")):
             gone.append((rest.pop(i), _sid(c["id"])))
     into, merged = {i: memory.as_text((acts.get(i) or {}).get("into")) for i in rest if (acts.get(i) or {}).get("do") == "merge"}, set()
@@ -526,7 +529,7 @@ def _settle(new, old, do, ev, prefix, own=None):
 
 def _spread(e):
     """One card per project first (in order), then the rest: cutting the list from the end never drops a project the line rests on."""
-    firsts = [x for i, x in enumerate(e) if x["project"] not in {y["project"] for y in e[:i]}]
+    firsts = [x for i, x in enumerate(e) if not memory.among(x["project"], [y["project"] for y in e[:i]])]
     return firsts + [x for x in e if x not in firsts]
 
 
@@ -634,7 +637,7 @@ def _fit(render, data, cap):
 
 def _two(e):
     """At most two cards per project, in order (the first of each project comes first: cards are spread)."""
-    return [x for i, x in enumerate(e) if sum(y["project"] == x["project"] for y in e[:i]) < 2]
+    return [x for i, x in enumerate(e) if sum(memory.same_project(y["project"], x["project"]) for y in e[:i]) < 2]
 
 
 def _short(ev, n):
@@ -658,15 +661,15 @@ def _prompt(state, project, ev, facts, ask, gold=None, said=()):
     for c in cs:
         c["id"] = _sid(c["id"])
     others = []
-    for o in sorted({c["project"] for c in ev.values() if c["project"] and c["project"] != project}):
-        saved = state.read_json("%s/%s.json" % (DIR, memory.safe_name(o)), {}) or {}
+    for o in sorted({c["project"] for c in ev.values() if c["project"] and not memory.same_project(c["project"], project)}):
+        saved = state.read_json(memory.project_rel(state, DIR, o), {}) or {}
         if saved.get("lines"):
             others.append({"project": o, "intent": [{k: l.get(k) for k in ("what", "why", "evidence")} for l in saved["lines"]]})
             continue
         oc = [dict({k: c[k] for k in ("question", "picked_label", "answer", "note") if c.get(k)}, id=_sid(c["id"]))
               for c in reflect.cards(state, o) if c.get("note") or c.get("picked_label")]
         others.append({"project": o, "cards": [c for k, c in enumerate(oc) if c.get("note") or k >= len(oc) - OTHER_CARDS]})   # every note
-    cur = state.read_json("%s/%s.json" % (DIR, memory.safe_name(project)), {}) or {}
+    cur = state.read_json(memory.project_rel(state, DIR, project), {}) or {}
     page = {k: facts[k] for k in ("colors", "type", "shape", "motion", "theme", "says")} if facts else None
     base = cur.get("goal") or (_text(said[0], GOAL_MAX) if said else None)
     held = ("THE PROJECT'S GOAL stands word for word as in the current project file; code keeps it. Only a card of this project "
@@ -711,8 +714,8 @@ def _write(state, project, where, pin, home, ask):
     """write() once the folder is settled: where = its record and pin = its open descriptor, or both None."""
     ev = evidence(state)
     goals = stated_goals(state)
-    said, every = goals.get(project) or [], [s for v in goals.values() for s in v]
-    mine = [c for c in ev.values() if c["project"] == project]
+    said, every = goals.get(memory.safe_name(project)) or [], [s for v in goals.values() for s in v]
+    mine = [c for c in ev.values() if memory.same_project(c["project"], project)]
     if not mine:
         return {"skipped": "no cards for this project"}
     folder = where["dir"] if where else None
@@ -737,7 +740,7 @@ def _write(state, project, where, pin, home, ask):
                        "goal": {"goal": own.get("goal"), "stated": own.get("stated"), "after": own.get("goal_after")},
                        "filed": {c["project"] for c in ev.values() if c["project"] and memory.safe_name(c["project"]) in saved}}, said, every)
         looks = {project: look(facts, reflect.cards(state, project))}
-        for o in sorted({c["project"] for c in ev.values() if c["project"] and c["project"] != project}):
+        for o in sorted({c["project"] for c in ev.values() if c["project"] and not memory.same_project(c["project"], project)}):
             looks[o] = saved.get(memory.safe_name(o), {}).get("look") or look(None, reflect.cards(state, o))
         changed = _changed(looks)
         g["not_general"], g["changed"] = changed + [x for x in g["not_general"] if x not in changed], len(changed)
@@ -754,7 +757,7 @@ def _write(state, project, where, pin, home, ask):
         if where and _place(where, project, claims) != where:
             where = folder = None
         kept = where or claims.get(memory.safe_name(project))
-        state.write_json("%s/%s.json" % (DIR, memory.safe_name(project)),
+        state.write_json(memory.project_rel(state, DIR, project),
                          dict(p, folder=_same(kept), where=kept, look=looks[project], fonts=fonts,
                               seen=max(c["id"] for c in mine)))   # lane 30: picks after it are newer
         state.write_json(DIR + "/general.json", g)

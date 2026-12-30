@@ -48,8 +48,8 @@ def _skip_list():
 
 def skipped_by_user(project, folder):
     sk = _skip_list()
-    parts = {p.lower() for p in os.path.normpath(folder or "").split(os.sep) if p}
-    return bool(sk and ((project or "").lower() in sk or parts & sk))
+    parts = [p for p in os.path.normpath(folder or "").split(os.sep) if p]
+    return any(memory.among(name, sk) for name in [project or ""] + parts)       # the same match as everywhere: an opt-out is never missed over a spelling
 
 
 def repo_root(folder):
@@ -200,7 +200,7 @@ def seed_project(state, project, folder, max_calls=MAX_CALLS_PROJECT, days=AUTO_
             _log(state, {"project": project, "status": "skipped", "why": why, "seconds": round(time.monotonic() - t0, 2)})
             return "skipped", 0
         rk = seed_mod.repo_key(repo)
-        rfd = _try_lock(state, "repo-" + rk)         # one seed per REPO at a time: two worktrees opening at once do not both read it
+        rfd = _try_lock(state, "repo@" + rk)         # one seed per REPO at a time: two worktrees opening at once do not both read it
         if rfd is None:
             return "busy", 0                         # no record: a later session here tries again, and finds the sibling's record
         try:

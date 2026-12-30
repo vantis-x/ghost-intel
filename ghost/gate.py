@@ -123,7 +123,7 @@ def _read_record(state, project):
         if not _intact(r):
             pid = r.get("pick_id") or r.get("kept_for")
             damaged.append((i, pid if isinstance(pid, str) else None))
-        elif r.get("project") == project and r.get("sure") is not None:
+        elif memory.same_project(r.get("project"), project) and r.get("sure") is not None:
             rows.append(r)
     return rows, damaged
 
@@ -186,7 +186,7 @@ def display_order(state, pick_id, prediction, show):
             return prev["display_order"]
     m = len(show)
     project = prediction.get("project")
-    target = sum(1 for r in rows if len(r["display_order"]) == m and r.get("project") == project) % m   # per project: the act record is per project too
+    target = sum(1 for r in rows if len(r["display_order"]) == m and memory.same_project(r.get("project"), project)) % m   # per project: the act record is per project too
     others = [i for i in show if i != prediction["pick"]]
     random.Random("display|%s" % pick_id).shuffle(others)
     order = others[:]

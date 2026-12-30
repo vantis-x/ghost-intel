@@ -18,6 +18,7 @@ one is known before the window opens, and nothing otherwise (window_card).
 """
 import base64, html as html_mod, json, mimetypes, os, re, struct
 
+from . import memory
 from .state import REPO, true_path
 
 # kind: (window size, the small label over the title, the choices left to right). The action is the last choice; None = from the line.
@@ -277,7 +278,7 @@ def assign_guess(rows, project, labels):
     got = {}                                              # name -> (times picked, when last)
     for i, r in enumerate(rows):
         c, was = r.get("chosen"), r.get("paths") or []
-        if r.get("event") != "fork" or r.get("card") != "assign" or r.get("project") != project:
+        if r.get("event") != "fork" or r.get("card") != "assign" or not memory.same_project(r.get("project"), project):
             continue
         if isinstance(c, int) and not isinstance(c, bool) and 0 <= c < len(was):
             who = str(was[c]).strip().lower()

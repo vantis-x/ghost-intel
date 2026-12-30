@@ -13,7 +13,7 @@ then the oldest of the same kind. Picks whose question or options cannot be foun
 """
 import re
 
-from . import links, see, signals as sig_mod
+from . import links, memory, see, signals as sig_mod
 
 RECENT_N = 12          # how many past picks are read
 RECENT_CHARS = 5000    # the hard ceiling on the whole block, headers included
@@ -124,7 +124,7 @@ def picks(state, project, question=None, exclude=None, n=RECENT_N):
     for r in state.read_jsonl("record.jsonl"):
         f = forks.get(r.get("pick_id"))
         c = r.get("chosen")
-        if r.get("project") != project or f is None or r.get("pick_id") == exclude:
+        if not memory.same_project(r.get("project"), project) or f is None or r.get("pick_id") == exclude:
             continue
         if not _ok_index(c, len(f["options"])):
             continue

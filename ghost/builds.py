@@ -13,7 +13,7 @@ skips what the intent page already settles, and ends with refine rounds on the r
 A build record lives at <state>/builds/<safe build name>.json, and belongs to ONE project: a second project's build of the same
 name is <safe build name>@<project key>.json (_rel). Nothing here calls a model or changes what is learned.
 """
-import hashlib, json, os, re, time
+import json, os, re, time
 
 from ghost import memory
 
@@ -53,14 +53,13 @@ DATA_WORDS = re.compile(r"chart|graph|plot|table|data|stats?|numbers?|metrics?|t
 
 
 def safe(name):
-    s = re.sub(r"[^a-z0-9_-]+", "-", str(name or "").lower()).strip("-")[:80]
+    s = memory.build_key(str(name or ""))
     if not s:
         raise ValueError("--build needs a name (letters or numbers)")
     return s
 
 
 ENTRIES = ("rounds", "checks", "pending", "put_off", "loops")     # the lists of a record that hold one answer or one shown card each
-KEY_MAX = 80                                                      # a project key longer than this is cut for the file name (_rel)
 
 
 def _named(x):
@@ -68,7 +67,7 @@ def _named(x):
 
 
 def _same(a, b):
-    return memory.safe_name(a) == memory.safe_name(b)
+    return memory.same_project(a, b)
 
 
 def _fork_projects(rows):
@@ -125,13 +124,11 @@ def _pick(state, rec, keep):
 def _rel(state, build, project=None):
     """This project's record of this build: the plain name while this project holds it (every older record is there, so it still
     opens), else its own file ("@" is in no build or project key). project None = the plain name, whoever holds it."""
+    memory.require_keys(state)
     plain = "builds/%s.json" % safe(build)
     if project is None:
         return plain
-    who = memory.safe_name(project)
-    if len(who) > KEY_MAX:
-        who = "%s~%s" % (who[:KEY_MAX - 25], hashlib.sha256(who.encode()).hexdigest()[:24])
-    own = "builds/%s@%s.json" % (safe(build), who)
+    own = "builds/%s@%s.json" % (safe(build), memory.safe_name(project))
     if any(os.path.lexists(state.path(own + end)) for end in ("", ".prev")):
         return own
     rec = state.read_json(plain, None)
@@ -175,6 +172,7 @@ def save(state, build, rec, project=None):
 def whose(state, build):
     """The one project that has a build of this name (None: no record, or one no project holds yet). Two projects with builds of
     this name: ValueError, because the command has to say which one it means."""
+    memory.require_keys(state)
     key, folder = safe(build), state.path("builds")
     plain = state.read_json("builds/%s.json" % key, None)
     got = [_holder(state, plain)] if plain else []
@@ -321,13 +319,13 @@ def _project_file(state, project):
     are read from the fork rows, the one place every answer is written (review of 20ca724: "This is it" leaves no record row when the
     guess failed). A file from before lane 30 has no `seen`: its write time counts."""
     from ghost import intent
-    rel = "%s/%s.json" % (intent.DIR, memory.safe_name(project))
+    rel = memory.project_rel(state, intent.DIR, project)
     try:
         f = state.read_json(rel, {}) if intent.on() else {}
     except (OSError, ValueError):                         # a file it cannot read is no file: the plan is as on main
         f = {}
     f = f if isinstance(f, dict) else {}                  # so is a hand-edited file of another shape
-    rows = [r for r in state.read_jsonl("forks.jsonl") if r.get("event") == "fork" and r.get("project") == project and
+    rows = [r for r in state.read_jsonl("forks.jsonl") if r.get("event") == "fork" and memory.same_project(r.get("project"), project) and
             r.get("fork_id")] if f else []
     if not any(r.get("done") or r.get("satisfied") == "done" for r in rows):
         return None, (), {}
@@ -424,7 +422,7 @@ def _spot(state, project, build, decided):
             rec = state.read_json("builds/" + name, None)
         except (OSError, ValueError):
             continue                                       # a record it cannot read takes no turn
-        tag = ((rec.get("plan") or {}).get("spot_check") or None) if isinstance(rec, dict) and rec.get("project") == project else None
+        tag = ((rec.get("plan") or {}).get("spot_check") or None) if isinstance(rec, dict) and memory.same_project(rec.get("project"), project) else None
         if name == _rel(state, build, project)[len("builds/"):]:
             mine = tag
         elif isinstance(tag, str):
@@ -532,7 +530,7 @@ def plan(state, project, build, new=True, sections=(), kinds=(), given=(), goal=
         asks.insert(min(pos, len(asks)), f)
     with state.lock():                                       # read and write under one lock, like the rounds
         rec = load(state, build, project)
-        old = (rec.get("plan") or {}) if rec.get("project") == project else {}
+        old = (rec.get("plan") or {}) if memory.same_project(rec.get("project"), project) else {}
         said, at = (said or old.get("goal"), old.get("goal_at") or old.get("made")) if not said or said == old.get("goal") else \
             (said, time.time())                        # when it was first stated: planning the build again does not make it newer
         rec.update(project=project, build=build, plan=dict({"new": bool(new), "sections": sections, "asks": asks, "decided": decided,
@@ -726,7 +724,7 @@ def finish(state, project, build, fork_rows):
     with the intent lines the build used (used_lines)."""
     rec = load(state, build, project)
     key = safe(build)                                    # the fork rows carry the same key: "Alex build #1" and "alex-build-1" are one build
-    mine = [r for r in fork_rows if r.get("event") == "fork" and r.get("build") in (key, build) and r.get("project") == project]
+    mine = [r for r in fork_rows if r.get("event") == "fork" and r.get("build") in (key, build) and memory.same_project(r.get("project"), project)]
     forks = [r for r in mine if not r.get("refine") and r.get("card") != "satisfied"]   # the closing card is the review, said below
     asked = sum(1 for r in forks if r.get("action") in ("asked", "none"))
     acted = sum(1 for r in forks if r.get("action") == "act")

@@ -586,7 +586,7 @@ def run_proof(key, cache_dir=CACHE, log=print, chart=None, baseline=False, redes
             for b, src, rows, rec, projects in [g for g in group if not g[2]]:
                 measure(b, rows, projects)                          # nothing to replay: measured where it stands in the key
             for (b, src, rows, rec, projects), r in in_time([(g, g[2]) for g in group]):
-                if r["project"] not in projects:
+                if not memory.among(r["project"], projects):
                     projects.append(r["project"])
                 kind = "check" if r.get("card") in CHECK_CARDS else "taste"
                 mem = render_memory(st, [r["project"]])

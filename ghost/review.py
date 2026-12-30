@@ -350,11 +350,17 @@ def _rel(project, run_id):
     return "%s/%s/%s.json" % (RUN_DIR, memory.safe_name(project), _run_id(run_id))
 
 
+def _approved_at(key, run_id):
+    return "%s/%s/approved/%s.json" % (RUN_DIR, key, _run_id(run_id))
+
+
 def _approved_rel(project, run_id):
-    return "%s/%s/approved/%s.json" % (RUN_DIR, memory.safe_name(project), _run_id(run_id))
+    return _approved_at(memory.safe_name(project), run_id)
 
 
 def _projects(state):
+    """The key of every project with a kept run (a folder's name is a key, never a name: _approved_at takes it as it is)."""
+    memory.require_keys(state)
     root = state.path(RUN_DIR)
     return os.listdir(root) if os.path.isdir(root) else []
 
@@ -367,6 +373,7 @@ def save_run(state, project, steps, answer, came_from=None):
     """Keep a run and its answer, so a "needs work" can come back. came_from = the run id this run is the fixed version of.
     A kept run is never written over: the very same one can be saved again (a retry), anything else under its id is refused."""
     rid = _run_id(answer.get("run_id"))
+    memory.require_keys(state)
     with state.lock():
         if answer.get("answer") != "approve" and os.path.exists(state.path(_approved_rel(project, rid))):
             raise _taken(rid)
@@ -390,6 +397,7 @@ def save_run(state, project, steps, answer, came_from=None):
 def load_run(state, run_id, project=None):
     """The kept run. Without a project the id is looked for in every project, and two of the same name are an error, never a guess."""
     name = _run_id(run_id) + ".json"
+    memory.require_keys(state)
     if project is not None:
         found = [_rel(project, run_id)]
     else:
@@ -397,8 +405,10 @@ def load_run(state, run_id, project=None):
         if len(found) > 1:
             raise ReviewError("More than one project has a review run called %r; say which project." % (run_id,))
     rec = state.read_json(found[0], None) if found else None
+    if isinstance(rec, dict) and project is not None and isinstance(rec.get("project"), str) and not memory.same_project(rec["project"], project):
+        rec = None                                   # another project's run under this key: never this project's to read
     if not isinstance(rec, dict):
-        if any(os.path.isfile(state.path(_approved_rel(p, run_id))) for p in (_projects(state) if project is None else [project])):
+        if any(os.path.isfile(state.path(_approved_at(k, run_id))) for k in (_projects(state) if project is None else [memory.safe_name(project)])):
             raise ReviewError("The run %r was approved, so there is nothing to send back." % (run_id,))
         raise ReviewError("No review run called %r was kept." % (run_id,))
     return rec
@@ -453,6 +463,7 @@ def submit(state, project, steps, line, came_from=None):
     if a["answer"] == "needs_work":
         save_run(state, project, steps, a, came_from=came_from)
     else:
+        memory.require_keys(state)
         with state.lock():
             kept = state.read_json(_rel(project, a["run_id"]), None)
             if kept is not None and kept.get("answer") != a:      # an approval must not be dropped on top of kept notes

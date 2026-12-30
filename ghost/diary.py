@@ -19,7 +19,7 @@ row for `exclude` is skipped, and a pick only reaches record.jsonl after it is l
 """
 import re, time
 
-from . import blind, dials as dials_mod, links, llm, recent, see
+from . import blind, dials as dials_mod, links, llm, memory, recent, see
 
 KIND_CAP = 40          # picks of the current kind kept in full, newest first
 OTHER_MAX = 6          # picks of other kinds, nearest first
@@ -65,7 +65,7 @@ def entries(state, project, exclude=None):
     for r in state.read_jsonl("record.jsonl"):
         pid = r.get("pick_id")
         f = forks.get(pid)
-        if r.get("project") != project or f is None or pid == exclude or pid in seen:
+        if not memory.same_project(r.get("project"), project) or f is None or pid == exclude or pid in seen:
             continue
         opts = f["options"]
         n = len(opts)

@@ -137,12 +137,14 @@ class SessionStart(HermeticCase):
         self.assertEqual(len(got), 1, "a second project gets its own one line")
         self.assertIn("--project 'Blog Site'", got[0])                       # a name with a space is quoted so it runs as written
         self.assertEqual(self.notice(self.hook(other)), [])
-        for name in ("blogsite", "BLOG-SITE", "café", "日本", "ünïcode"):       # names that clean to the same word, or to nothing
+        for name in ("BLOG-SITE", "blog+site", "café", "cafe", "日本", "ünïcode"):   # names an older key lost a character of, or all of
             with self.subTest(project=name):
                 folder = git_repo(os.path.join(self.tmp, "work", name), {"d.css": ".z{}\n"})
-                self.assertEqual(len(self.notice(self.hook(folder))), 1, "each project has its own mark, even when its name "
-                                 "cleans to the same word as another's: the mark holds a hash of the full name")
+                self.assertEqual(len(self.notice(self.hook(folder))), 1, "each project has its own mark, even when only a symbol "
+                                 "or an accent tells its name from another's: the mark is its key (ghost/memory.safe_name)")
                 self.assertEqual(self.notice(self.hook(folder)), [])
+        same = git_repo(os.path.join(self.tmp, "work", "blogsite"), {"d.css": ".z{}\n"})
+        self.assertEqual(self.notice(self.hook(same)), [], "blogsite is the project Blog Site (one memory), so it was told already")
         mode = stat.S_IMODE(os.stat(os.path.join(self.state_root, "notices")).st_mode)
         self.assertEqual(mode, 0o700)
 

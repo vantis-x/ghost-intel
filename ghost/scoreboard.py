@@ -23,6 +23,8 @@ networking library and starts no process.
 import argparse, json, os, re, statistics, sys, time
 from datetime import datetime, timezone
 
+from ghost import memory
+
 PROMPT_TIMES = "prompt-times.jsonl"
 PROMPT_TIMES_OLD = "prompt-times.1.jsonl"     # the hook moves the file here once it passes 1 MB (about 12,000 rows), so two files at most
 # How good the rules are, measured ONCE on 120 messages a separate agent wrote without seeing them (tests/test_scoreboard.py pins it).
@@ -294,11 +296,11 @@ def sessions(root, project=None, owner=None):
             if not n.endswith(".jsonl"):
                 continue
             sid = n[:-len(".jsonl")]
-            if project is not None and owner.get(sid) != project and not d.endswith("-" + _hint(project)):
+            if project is not None and not memory.same_project(owner.get(sid), project) and not d.endswith("-" + _hint(project)):
                 continue                                       # cheap skip: neither the hook nor the folder name points here
             sid, proj, msgs, edits, span = read_session(os.path.join(full, n))
             proj = owner.get(sid, proj)
-            if project is None or proj == project:
+            if project is None or memory.same_project(proj, project):
                 yield {"session": sid, "project": proj, "messages": msgs, "edits": edits, "span": span}
 
 
@@ -368,21 +370,21 @@ def score(state_dir, sessions_dir=None, project=None, with_baseline=True):
     rows = list(_jsonl(os.path.join(state_dir, "forks.jsonl")))
     times = [r for f in (PROMPT_TIMES_OLD, PROMPT_TIMES) for r in _jsonl(os.path.join(state_dir, f)) if isinstance(r.get("ts"), (int, float))]
     owner = {r.get("session"): r.get("project") for r in times if r.get("session") and r.get("project")}
-    recs = [r for r in _builds(state_dir, rows) if project is None or r.get("project") == project]
-    names = sorted({r["project"] for r in recs})
+    recs = [r for r in _builds(state_dir, rows) if project is None or memory.same_project(r.get("project"), project)]
+    names = sorted({memory.safe_name(r["project"]): r["project"] for r in reversed(recs)}.values())     # one row per project
     board = {"projects": [], "made": time.time(), "classifier": "plain rules (ghost/scoreboard.py classify), no model", "measured": MEASURED}
     for p in names:
         sess = list(sessions(sessions_dir, p, owner))
         allmsgs = sorted(m for s in sess for m in s["messages"])
-        mine = sorted(([r, [f for f in rows if f.get("event") == "fork" and f.get("project") == p and f.get("build") == r["_key"]]]
-                       for r in recs if r["project"] == p), key=lambda x: _start(*x) or 0)
+        mine = sorted(([r, [f for f in rows if f.get("event") == "fork" and memory.same_project(f.get("project"), p) and f.get("build") == r["_key"]]]
+                       for r in recs if memory.same_project(r["project"], p)), key=lambda x: _start(*x) or 0)
         starts = [_start(*x) for x in mine]
         homes = [_owner_session(st_, sess) for st_ in starts]       # the session each build ran in (None: unknown)
         out = []
         for i, (rec, forks) in enumerate(mine):
             start, home = starts[i], homes[i]
             msgs = home["messages"] if home else allmsgs
-            hook = {r["ts"] for r in times if r.get("project") == p and (home is None or r.get("session") == home["session"])}
+            hook = {r["ts"] for r in times if memory.same_project(r.get("project"), p) and (home is None or r.get("session") == home["session"])}
             prompts = sorted(hook | {t for t, _ in msgs})
             first = max((t for t in prompts if start is not None and start - PROMPT_LOOKBACK <= t <= start), default=None)
             sat, sat_at, end = _ended(rec)

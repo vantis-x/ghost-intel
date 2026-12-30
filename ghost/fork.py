@@ -565,7 +565,7 @@ def _mark_kept(project, state):
     have = {r.get("pick_id") for r in rec} | {r.get("kept_for") for r in rec}
     for r in rows:
         fid = r.get("fork_id")
-        if r.get("event") == "fork" and r.get("project") == project and r.get("action") == "act" and fid not in undone and fid not in have:
+        if r.get("event") == "fork" and memory_mod.same_project(r.get("project"), project) and r.get("action") == "act" and fid not in undone and fid not in have:
             pred = r.get("prediction") or {}
             state.append_jsonl("record.jsonl", {"kept_for": fid, "project": project, "predicted": pred.get("pick"), "sure": r["sure"],
                                                 "claim": pred.get("claim"), "chance": r.get("chance"), "n": len(r.get("options") or []),
@@ -790,7 +790,7 @@ def _ask(project, question, paths, state, runner=None, timeout=None, spawner=Non
         row["card"] = card["kind"]
         show["guess"] = (pred.get("pick"), g["chance"]) if pred else None   # known before the window opens: the card says "Then I go with ..."
     if build:
-        row["build"] = builds_mod.safe(build)        # matched by the same key as the build record (case and punctuation ignored)
+        row["build"] = builds_mod.safe(build)        # matched by the same key as the build record
     if show.get("usual") is not None:
         row["usual"] = show["usual"]
 
@@ -948,7 +948,7 @@ def _ask_early(moment, project, question, paths, htmls, n, fork_id, state, runne
     if card is not None:
         row["card"] = card["kind"]
     if build:
-        row["build"] = builds_mod.safe(build)        # matched by the same key as the build record (case and punctuation ignored)
+        row["build"] = builds_mod.safe(build)        # matched by the same key as the build record
     if (show or {}).get("usual") is not None:
         row["usual"] = show["usual"]
     if (show or {}).get("refine"):
@@ -1270,7 +1270,8 @@ def _review_answer(win, run_id, steps):
 
 
 def _review_marker(state, project, run_id):
-    return state.path(REVIEW_PENDING, "%s--%s.json" % (memory_mod.safe_name(project), run_id))
+    memory_mod.require_keys(state)
+    return state.path(memory_mod.review_marker(project, run_id))
 
 
 def review_learn(state, project, run_id):
@@ -1314,6 +1315,7 @@ def _start_review_learn(state, project, run_id, spawner):
 
 
 def _resume_review_learns(state, spawner):
+    memory_mod.require_keys(state)
     d = state.path(REVIEW_PENDING)
     for name in sorted(os.listdir(d)) if os.path.isdir(d) else []:
         job = state.read_json("%s/%s" % (REVIEW_PENDING, name), None)
@@ -1466,6 +1468,11 @@ def _seal(job):
     return hashlib.sha256(json.dumps(kept, sort_keys=True).encode()).hexdigest()
 
 
+def _matches_card_fields(record, **expected):
+    """Copies of the same saved card must agree exactly, including the project spelling shown to the person."""
+    return isinstance(record, dict) and all(record.get(k) == v for k, v in expected.items())
+
+
 def _buttons_match(job, kind):
     """A fingerprint can preserve a disagreement between the order, the labels and the page the person sees."""
     card, page = job["show"].get("card"), job["window_moment"].get("card")
@@ -1482,7 +1489,7 @@ def _buttons_match(job, kind):
     except (ValueError, RecursionError, OverflowError):
         return False
     for spec in (page, drawn):
-        if not isinstance(spec, dict) or spec.get("kind") != kind or spec.get("project") != job["project"]:
+        if not _matches_card_fields(spec, kind=kind, project=job["project"]):
             return False
         buttons, keys = spec.get("choices"), spec.get("keys")
         if not isinstance(buttons, list) or not isinstance(keys, dict) or len(buttons) != len(paths):
@@ -1494,7 +1501,7 @@ def _buttons_match(job, kind):
         if kind in cards_mod.OWN_ANSWER_KINDS and (job["guess"] is not None or type(spec.get("action")) is not int
                                                   or spec["action"] != order[-1] or keys.get("return") != order[-1]):
             return False
-    return card.get("kind") == kind and card.get("project") == job["project"] and card.get("choices") == paths
+    return _matches_card_fields(card, kind=kind, project=job["project"], choices=paths)
 
 
 def _valid_card_fields(job, fork_id):
@@ -1681,8 +1688,8 @@ def waiting_list(state, project=None):
     project, when, and the guess the agent went on with."""
     rows, now = [], time.time()
     for fid in _later_ids(state):
-        job = _later_job(state, fid) or {}
-        if not job or (project is not None and job.get("project") != project):
+        job = _later_job(state, fid)
+        if not job or (project is not None and not memory_mod.same_project(job.get("project"), project)):
             continue
         g, paths = job.get("guess"), job.get("paths") or []
         card = (job.get("show") or {}).get("card") or {}
@@ -1762,7 +1769,7 @@ def _matches_recorded_page(job, row):
     """Page picks name original files, even when the window shuffled them or showed only a subset."""
     show, paths, kind = job["show"], job["paths"], row["card"]
     card = show.get("card")
-    if not isinstance(card, dict) or card.get("kind") != kind or card.get("project") != row["project"]:
+    if not _matches_card_fields(card, kind=kind, project=row["project"]):
         return False
     if row.get("question") != job["question"] or row.get("paths") != paths or not all(isinstance(p, str) and p for p in paths):
         return False
@@ -1785,7 +1792,7 @@ def _matches_recorded_choice(job, row):
         return False
     if any(row.get(k) != job["row"].get(k) for k in ("event", "fork_id", "project", "card", "build", "question", "paths")):
         return False
-    if (row.get("project") != job["project"] or row.get("question", job["question"]) != job["question"]
+    if (not _matches_card_fields(job, project=row.get("project"), question=row.get("question", job["question"]))
             or job["moment"].get("question") != job["question"]
             or "guessed" not in row or type(row["guessed"]) is not type(guess) or row["guessed"] != guess):
         return False
@@ -2038,8 +2045,8 @@ def close_build_later(state, project, build, ended=False):
     key = builds_mod.safe(build)
     out = []
     for fid in _later_ids(state):
-        job = _later_job(state, fid) or {}
-        if job.get("project") != project or (job.get("row") or {}).get("build") not in (key, build):
+        job = _later_job(state, fid)
+        if not job or not memory_mod.same_project(job["project"], project) or job["row"].get("build") not in (key, build):
             continue
         if ended and not _build_finished(state, job):
             continue
@@ -2114,7 +2121,7 @@ def later_status(state, fork_ids=None, project=None):
             if not name.endswith(".result.json") and name not in still:
                 continue
             r = still.get(name) or state.read_json("%s/%s" % (LATER, name), None) or {}
-            if project is not None and r.get("project") != project:
+            if project is not None and not memory_mod.same_project(r.get("project"), project):
                 continue
             item = {"fork_id": r.get("fork_id"), "project": r.get("project"), "question": r.get("question")}
             (arrived if name.endswith(".result.json") else waiting).append(item)
@@ -2415,7 +2422,7 @@ def refine(project, current, paths, labels, state, build, runner=None, timeout=N
     ref, url = read_page(current)
     if url:
         reviews = (rec.get("checks") or []) + (rec.get("put_off") or [])
-        last = max((r for r in reviews if isinstance(r, dict) and r.get("project") == project),
+        last = max((r for r in reviews if isinstance(r, dict) and memory_mod.same_project(r.get("project"), project)),
                    key=lambda r: r.get("at", 0), default={})
         selectors = last.get("selectors") or []
         if len(selectors) >= 2:
@@ -2560,7 +2567,7 @@ def _picked_before(state, project, build=None, item=None, now=None):
     if build and item is not None:
         loops = {l.get("fork_id"): l.get("item") for l in builds_mod.load(state, build, project).get("loops") or [] if isinstance(l, dict)}
     for r in reversed(_events(state)):
-        if r.get("event") != "fork" or r.get("project") != project:
+        if r.get("event") != "fork" or not memory_mod.same_project(r.get("project"), project):
             continue
         if key is not None and r.get("build") not in (key, build):
             continue
@@ -2711,7 +2718,7 @@ def _shown_picture(state, project, where, section, tmp):
 def _working_page(state, project, build=None):
     """The page the builder is working on, as far as Ghost Intel knows: the last page any card of this project (and build, when one is
     given and has one) showed. None when no card has shown a page."""
-    pages = [e for e in _page_index(state).values() if isinstance(e, dict) and e.get("project") == project]
+    pages = [e for e in _page_index(state).values() if isinstance(e, dict) and memory_mod.same_project(e.get("project"), project)]
     key = builds_mod.safe(build) if build else None
     mine = [e for e in pages if key and e.get("build") == key] or pages
     return mine[-1]["where"] if mine else None
@@ -2840,7 +2847,7 @@ def _last_section(state, project, build, item):
     if not build:
         return None
     key = builds_mod.safe(build)
-    rows = [r for r in _events(state) if r.get("event") == "fork" and r.get("project") == project and r.get("build") in (key, build)]
+    rows = [r for r in _events(state) if r.get("event") == "fork" and memory_mod.same_project(r.get("project"), project) and r.get("build") in (key, build)]
     last = max((i for i, r in enumerate(rows) if r.get("card") == "satisfied"), default=None)
     if last is None or not rows[last].get("section_selector"):
         return None
@@ -3682,7 +3689,7 @@ def _undo(fork_id, correct, state):
 
 
 def stats(project, state):
-    forks = [r for r in _events(state) if r.get("event") == "fork" and r.get("project") == project]
+    forks = [r for r in _events(state) if r.get("event") == "fork" and memory_mod.same_project(r.get("project"), project)]
     undone = {r["fork_id"] for r in _events(state) if r.get("event") == "undo"}
     last = forks[-10:]
     shown = lambda rs: sum(1 for r in rs if r["action"] in ("asked", "none"))
@@ -3717,13 +3724,16 @@ def stats_all(state):
     first, and a hint that --project NAME gives one project's full readout."""
     rows = _events(state)
     undone = {r["fork_id"] for r in rows if r.get("event") == "undo"}
-    by = {}
+    by, spelled = {}, {}                             # one row per project: its key decides, its first spelling is shown
     for r in rows:
         if r.get("event") == "fork":
-            by.setdefault(r.get("project"), []).append(r)
+            name = r.get("project")
+            key = memory_mod.safe_name(name) if isinstance(name, str) and name.strip() else name
+            by.setdefault(key, []).append(r)
+            spelled.setdefault(key, name)
     projects = []
-    for name, forks in by.items():
-        last = forks[-10:]
+    for key, forks in by.items():
+        name, last = spelled[key], forks[-10:]
         shown = lambda rs: sum(1 for r in rs if r["action"] in ("asked", "none"))
         projects.append({"project": name, "forks": len(forks), "asked": shown(forks), "acted": sum(1 for r in forks if r["action"] == "act"),
                          "undone": sum(1 for r in forks if r["fork_id"] in undone),
@@ -3735,7 +3745,7 @@ def stats_all(state):
 
 def _torn_check(state, project):
     """Did 'it expects the user to be torn' come true? Counted over this project's recorded clicks that have the mouse signals."""
-    rows = [r for r in state.read_jsonl("record.jsonl") if r.get("project") == project and r.get("torn_real") is not None
+    rows = [r for r in state.read_jsonl("record.jsonl") if memory_mod.same_project(r.get("project"), project) and r.get("torn_real") is not None
             and r.get("torn_expected") is not None]
     hit = lambda a, b: sum(1 for r in rows if bool(r["torn_expected"]) == a and bool(r["torn_real"]) == b)
     return {"clicks": len(rows), "expected_and_torn": hit(True, True), "expected_not_torn": hit(True, False),

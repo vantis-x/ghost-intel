@@ -401,7 +401,7 @@ def other_project(path, project):
     """True when the note's file name names a DIFFERENT project (project-<name>-...): its words are about that product, never this one.
     A plain rule, so it does not depend on the model reading the file name right."""
     m = re.match(r"project-([a-z0-9]+)-", os.path.basename(path).lower())
-    return bool(m) and m.group(1) != re.sub(r"[^a-z0-9]", "", (project or "").lower())
+    return bool(m) and m.group(1) != memory.plain_letters(project)
 
 
 def read_quotes(qs, project, state):
@@ -601,6 +601,7 @@ def migrate_once(state):
       - the old dial items are dropped (they were votes, and the quote items never kept their words);
       - when the old general layer held user-level notes, the answer says so (redo_user_notes) and the caller reads that file again.
     -> None when it had already run, else {lines, dropped_items, projects, redo_user_notes}."""
+    memory.require_keys(state)
     marker = os.path.join(SEEDS, MIGRATED + ".json")
     if state.read_json(marker, None) is not None:
         return None
@@ -620,18 +621,19 @@ def _migrate(state, marker, res):
             return None
         sh = memory.sheet(state)
         have = {c.get("id") for c in sh.ctx}
+        names = memory.known_names(state)                   # a hashed key is not a name: its lines are tagged with the project's name
         folder = state.path("lean")
         for f in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
             if not f.endswith(".json"):
                 continue
-            ln = memory.lean(state, f[:-5])
+            ln = memory.lean_at(state, f[:-5])
             old = [l for l in ln.lines if l.get("from_history")]
             if not old and not ln._legacy:
                 continue
             for l in old:
                 text = memory.as_text(l.get("text"))
                 src = str(l.get("source") or "")
-                c = _ctx("notes" if text.startswith("From your notes") else "git", text, src, f[:-5], str(l.get("date") or ""),
+                c = _ctx("notes" if text.startswith("From your notes") else "git", text, src, names.get(f[:-5], [f[:-5]])[0] if "~" in f else f[:-5], str(l.get("date") or ""),
                          _date_ts(l.get("date")))
                 if c["id"] not in have:
                     sh.ctx.append(c)
@@ -678,7 +680,7 @@ SEEDS = "seeds"               # <state>/seeds/<project>.json: the record that a 
 
 
 def record_path(state, project):
-    return state.path(SEEDS, "%s.json" % os.path.splitext(os.path.basename(memory.lean(state, project).rel))[0])
+    return state.path(memory.project_rel(state, SEEDS, project))
 
 
 def read_record(state, project):
@@ -690,12 +692,13 @@ def write_record(state, project, rec):
 
 
 def records(state):
+    memory.require_keys(state)
     folder = state.path(SEEDS)
     out = []
     for f in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
-        if f.endswith(".json") and not f.startswith("_"):
+        if f.endswith(".json"):
             r = state.read_json(os.path.join(SEEDS, f), None)
-            if isinstance(r, dict):
+            if isinstance(r, dict) and (not f.startswith("_") or f[:-5] == memory.safe_name(r.get("project"))):
                 out.append(r)
     return out
 
@@ -705,7 +708,7 @@ def seeded_sibling(state, rk, project=None):
     (None, None). A seeded one wins: a repo the user seeded again by hand after a forget is seeded."""
     got = {}
     for r in records(state):
-        if r.get("repo_key") == rk and r.get("project") != project and r.get("status") in ("seeded", "forgotten"):
+        if r.get("repo_key") == rk and not memory.same_project(r.get("project"), project) and r.get("status") in ("seeded", "forgotten"):
             got.setdefault(r["status"], r.get("project"))
     for st in ("seeded", "forgotten"):
         if st in got:
@@ -720,13 +723,12 @@ def forget(project, state):
     forgotten project reads no history context at all; running `ghost-fork seed` by hand still can. Live picks are never touched. -> text."""
     rec = read_record(state, project) or {}
     rk = rec.get("repo_key")
-    names = [project] + sorted({r["project"] for r in records(state) if rk and r.get("repo_key") == rk and r.get("project") != project})
+    names = [project] + sorted({r["project"] for r in records(state) if rk and r.get("repo_key") == rk and not memory.same_project(r.get("project"), project)})
     n_ctx = n_lean = 0
     with state.lock():
         sh = memory.sheet(state)
         before = len(sh.ctx)
-        keys = {memory.safe_name(n) for n in names}           # the same key the one-time move tags lines with (the lean file's name)
-        sh.ctx = [c for c in sh.ctx if memory.safe_name(c.get("project")) not in keys or c.get("kind") == "user"]
+        sh.ctx = [c for c in sh.ctx if not memory.among(c.get("project"), names) or c.get("kind") == "user"]
         n_ctx = before - len(sh.ctx)
         sh.save()
         for name in names:
@@ -740,7 +742,7 @@ def forget(project, state):
             ln.save()
             ln.flush()
             write_record(state, name, dict({"status": "forgotten", "forgotten_from": project}, **({"repo_key": rk} if rk else {})))
-    also = [n for n in names if n != project]
+    also = names[1:]
     return ("Forgot the history seed for project %s%s: %d history context lines removed from the general layer%s. "
             "Live picks are untouched. The automatic seed will not run for this repo again, in any worktree; `ghost-fork seed --project %s` "
             "runs it by hand." % (project, (" and the same repo's %s" % ", ".join(also)) if also else "", n_ctx,

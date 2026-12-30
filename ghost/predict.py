@@ -463,7 +463,7 @@ def _own_net(state, project, line_id):
     stand in here. A line that never made a call of its own nets 0 and cannot outweigh any dial evidence."""
     net = 0
     for r in (state.read_jsonl("record.jsonl") if hasattr(state, "read_jsonl") else []):
-        if r.get("line") == line_id and r.get("project") == project and isinstance(r.get("right"), bool):
+        if r.get("line") == line_id and memory.same_project(r.get("project"), project) and isinstance(r.get("right"), bool):
             own = (r.get("voters") or {}).get("line")       # the referee may have followed another voter: the line is judged on its own pick
             net += (1 if (own == r.get("chosen") if isinstance(own, int) else r["right"]) else -1)
     return float(max(0, net))

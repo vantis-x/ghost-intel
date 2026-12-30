@@ -8,6 +8,7 @@ memory of yours: deleting it only costs one rebuild.
 """
 import contextlib, fcntl, hashlib, json, os, shlex, shutil, subprocess, sys, tempfile, time
 
+from . import memory
 from .state import REPO
 
 SRC = os.path.join(REPO, "window")
@@ -253,15 +254,18 @@ def tickets():
 def show_order(waiting, last=None, now=None):
     """The tickets in the order they will be shown. last = {"project", "run"}: the project on screen most recently and how many of
     its asks were shown in a row. A ticket with not_before in the future (a "Decide later" resting) is left out."""
+    def key(ticket):
+        return memory.safe_name(ticket["project"]) if ticket.get("project") else ""
+
     now = time.time() if now is None else now
     ready = [t for t in waiting if (t.get("not_before") or 0) <= now]
     out = []
     for kind in ("live", "later"):
         groups = {}
         for t in sorted((t for t in ready if t.get("kind", "live") == kind), key=lambda t: t["seq"]):
-            groups.setdefault(t.get("project") or "", []).append(t)
+            groups.setdefault(key(t), []).append(t)
         keys = list(groups)
-        lp = (last or {}).get("project")
+        lp = key(last) if last else None
         if lp in groups:
             keys.remove(lp)
             if (last or {}).get("run", 0) < BATCH_MAX:
@@ -278,7 +282,7 @@ def queue_info(rest):
     names = []
     for t in rest:
         p = t.get("project") or ""
-        if p not in names:
+        if not memory.among(p, names):
             names.append(p)
     return {"waiting": len(rest), "next": names}
 
@@ -388,7 +392,7 @@ def turn(project, fork_id, kind="live", not_before=0.0, away=None, poll=POLL, ab
                     except OSError:
                         os.close(fd)
                     if pfd is not None:
-                        run = last.get("run", 0) + 1 if last.get("project") == project else 1
+                        run = last.get("run", 0) + 1 if memory.same_project(last.get("project"), project) else 1
                         current = {"project": project, "run": run, "fork_id": fork_id, "at": time.time()}
                         if (about or {}).get("feedback"):
                             current["feedback"] = True

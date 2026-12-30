@@ -63,6 +63,7 @@ def _num(x):
 
 def _records(state):
     """Every build record, a half-written or odd one skipped (it never hides the others)."""
+    memory.require_keys(state)
     d = state.path("builds")
     for n in sorted(os.listdir(d)) if os.path.isdir(d) else ():
         try:
@@ -75,7 +76,7 @@ def _records(state):
 
 def _labels(state, project):
     """{fork_id: the label the agent gave the change he picked} from this project's refine rounds (fork.refine writes them)."""
-    return {r["fork_id"]: _txt(r.get("picked_label")) for rec in _records(state) if rec.get("project") in (project, None)
+    return {r["fork_id"]: _txt(r.get("picked_label")) for rec in _records(state) if (rec.get("project") is None or memory.same_project(rec.get("project"), project))
             and isinstance(rec.get("rounds"), list) for r in rec["rounds"] if isinstance(r, dict) and _txt(r.get("fork_id"))}
 
 
@@ -113,7 +114,7 @@ def _picks(state, project=None):
     for i, r in enumerate(state.read_jsonl("forks.jsonl")):
         at = answered(r, now)
         top = max(top, at or 0)
-        if (project is not None and r.get("project") != project) or not _txt(r.get("fork_id")) or r.get("event") != "fork":
+        if (project is not None and not memory.same_project(r.get("project"), project)) or not _txt(r.get("fork_id")) or r.get("event") != "fork":
             continue
         ch = r.get("chosen")
         pick = r.get("action") == "asked" and (r.get("card") == "taste" or r.get("refine")) and isinstance(ch, int) and \
@@ -142,11 +143,11 @@ def _cards(state, project):
     not answered and Ghost Intel's own act are not his decisions, nor a pick that only settled the look (unless the agent said its
     decision in words). Said as: the agent's words for that card (`decided --card`), else its label for a refine change, else the
     line the learn step wrote from that pick, else the picked option's reading, marked picture (it says how the option looked)."""
-    learned = {r["pick_id"]: r["dials_learned"] for r in state.read_jsonl("record.jsonl") if r.get("project") == project
+    learned = {r["pick_id"]: r["dials_learned"] for r in state.read_jsonl("record.jsonl") if memory.same_project(r.get("project"), project)
                and _txt(r.get("pick_id")) and isinstance(r.get("dials_learned"), list) and all(map(_txt, r["dials_learned"]))}
     words = {}                                             # (card, the option picked when said): the newest words, the last reason
     for r in state.read_jsonl(SAID):
-        if r.get("project") == project and _txt(r.get("card")) and _txt(r.get("what")) and _num(r.get("chosen")) == r.get("chosen"):
+        if memory.same_project(r.get("project"), project) and _txt(r.get("card")) and _txt(r.get("what")) and _num(r.get("chosen")) == r.get("chosen"):
             k = (r["card"], r["chosen"])
             words[k] = dict(r, why=_txt(r.get("why")) or words.get(k, {}).get("why"))
     labels, out, seen, born = _labels(state, project), [], {}, {}
@@ -202,7 +203,7 @@ def _card(fid, r, said, learned, labels, born):
 def _all(state, project):
     last = {}                                              # a decision said again with a reason: its newest row is what holds
     for r in state.read_jsonl(SAID):
-        if r.get("project") == project and _txt(r.get("id")) and _txt(r.get("what")):
+        if memory.same_project(r.get("project"), project) and _txt(r.get("id")) and _txt(r.get("what")):
             last.pop(r["id"], None)
             last[r["id"]] = r
     said = [{"id": r["id"], "question": "said in chat", "decided": r["what"], "build": _txt(r.get("build")), "from": "said in chat",
@@ -264,7 +265,7 @@ def said(state, project, what, why=None, build=None, replaces=None, changes=None
             raise ValueError("--card names a card's own decision: no --replaces or --changes with it")
         with state.lock():
             row = _picks(state).get(card)
-            if row is None or project not in (None, row.get("project")):
+            if row is None or (project is not None and not memory.same_project(row.get("project"), project)):
                 raise ValueError("--card %s: not an answered pick (taste or refine)%s" % (card, " of " + project if project else ""))
             state.append_jsonl(SAID, {"card": card, "project": row["project"], "chosen": row["chosen"], "what": w, "why": y,
                                       "at": time.time()})
@@ -291,7 +292,7 @@ def said(state, project, what, why=None, build=None, replaces=None, changes=None
         if changes:
             c = " ".join(memory.as_text(changes).split()).lower()
             entry = next((e for e in rec.get("reused") or [] if isinstance(e, dict) and str(e.get("fork")).lower() == c), None)
-            if entry is None or rec.get("project") != project:
+            if entry is None or not memory.same_project(rec.get("project"), project):
                 names = [e.get("fork") for e in rec.get("reused") or [] if isinstance(e, dict)]
                 raise ValueError("--changes %r: this build carried over %s" % (changes, ", ".join(map(repr, names)) or "nothing"))
         key = (w, b, replaces, entry and entry["fork"])
@@ -350,5 +351,5 @@ def carried(rec):
 
 def score(state, project):
     """How often carrying over held, over this project's builds: {"carried": n, "changed_after": m}."""
-    got = [ch for rec in _records(state) if rec.get("project") == project for _, ch in carried(rec)]
+    got = [ch for rec in _records(state) if memory.same_project(rec.get("project"), project) for _, ch in carried(rec)]
     return {"carried": len(got), "changed_after": sum(got)}

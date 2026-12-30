@@ -22,6 +22,8 @@ Nothing here knows anything about the person. The scales are neutral; their plac
 """
 import math, re
 
+from . import memory
+
 # (name, plain words for the scale, what 0 means, what 2 means, what 4 means). At most MAX_DIALS. Changing a name drops what was learned on it.
 VISUAL = (
     ("amount", "how much is shown", "the bare minimum", "a moderate amount", "packed with content"),
@@ -306,7 +308,7 @@ def _evidence(sheet_dials, lean_dials, project, name):
     """[(obs, how much it counts)] for one dial: this project's clicks fully, other projects' clicks OTHER_PROJECT. Live clicks only:
     history never reaches the dials (lane 10: it is context text on the sheet, ghost/seed.py)."""
     live = [(o, 1.0) for o in (lean_dials or {}).get(name, [])]
-    live += [(o, OTHER_PROJECT) for o in (sheet_dials or {}).get(name, []) if o.get("p") != project]
+    live += [(o, OTHER_PROJECT) for o in (sheet_dials or {}).get(name, []) if not memory.same_project(o.get("p"), project)]
     return live
 
 

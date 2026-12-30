@@ -8,7 +8,7 @@ A type is reported only when it is known for certain; anything the code leaves o
 scripts/static_baseline.json lists old findings by rule, file, function and line of code. No command adds to it, and an entry that
 the base commit does not have fails the check.
 """
-import argparse, ast, builtins, collections, dis, importlib, importlib.util, inspect, json, os, subprocess, sys, sysconfig, warnings
+import argparse, ast, builtins, collections, dis, importlib, importlib.util, inspect, json, os, re, subprocess, sys, sysconfig, warnings
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BASELINE = "scripts/static_baseline.json"
@@ -22,6 +22,7 @@ LINT = {
     "unguarded-json": "Read it with State.read_json or State.read_jsonl, or catch ValueError around it and carry on without the file.",
     "fixed-wait": "Poll for the result in a loop with a deadline of patient(seconds) (tests/support.py), not for a number of seconds.",
     "write-in-place": "Save with State.write_json or State.append_jsonl, or open it with State.open_private: they keep the file private and whole when a write is cut off.",
+    "project-key": "Name the file with memory.safe_name (a build: builds.safe) and compare two project names with memory.same_project; a hook asks `ghost-page session` for the key. A second cleaner or a plain == lets two names share one file, or gives one name two.",
     "link-parent": "Clean the typed path with true_path (ghost/state.py; _true_path in scripts/hooks_install.py): it follows a folder link before it steps up from it.",
 }
 TYPES = {
@@ -379,6 +380,121 @@ def state_writes(m):
             path = call.func.value if writes else None
         if writes and saves_state(m, path):
             m.report("write-in-place", call, "a memory file is written in place")
+
+
+# ---------------------------------------------------------------- one key maker (ghost/memory.py)
+
+CLEANS = re.compile(r"\[\^|\\[Ws]")
+KEY_CLASS = re.compile(r"\[\^(?:[a-z]-[a-z]|[A-Z]-[A-Z]|0-9|\\[dw]|[_\-\\ .])+\]")     # the same, of nothing but letters, digits, _ - .
+KEY_MAKERS = {("ghost/memory.py", f) for f in ("_key", "_project_key", "safe_name", "same_project", "build_key", "_legacy_plain", "old_keys", "old_notice", "old_build_key")}
+# Not keys of ours: how Claude Code itself spells a folder's path as the name of its session folder.
+KEY_MAKERS |= {("ghost/autoseed.py", "_enc"), ("ghost/scoreboard.py", "_hint")}
+# A guard, exact on purpose: a waiting card goes only to the session whose command spelled its project letter for letter.
+KEY_MAKERS |= {("ghost/wake.py", "_takes")}
+PROJECT_FIELDS = ("project", "proj", "project_name")
+NAMED = PROJECT_FIELDS + ("name", "build", "build_name")
+SHELL_CLEAN = re.compile(r"\btr\s+-(?:cd|dc)\s+\S*(?:[a-zA-Z]-[a-zA-Z]|\[:(?:alpha|alnum|lower|upper):\])|\[\^(?:[a-z]-[a-z]|[A-Z]-[A-Z]|0-9|[_\-\\])+\]")
+SHELL_VAR = r"\$\{?\w*proj\w*\}?\"?"                                  # "$project", ${other_project}
+SHELL_SAME = re.compile(r"%s\s+(?:==?|!=)\s|\s(?:==?|!=)\s+\"?%s" % (SHELL_VAR, SHELL_VAR), re.I)
+SHELL_STRIP = re.compile(r"\$\{\w*(?:proj\w*|name|build)//?\[![^]]+\]", re.I)
+WRAPS = ("lower", "upper", "casefold", "strip", "lstrip", "rstrip", "title", "capitalize")
+
+
+def assigned(m, node):
+    if m and isinstance(node, ast.Name):
+        owner = m.at(node).find(node.id)
+        bound = owner.names[node.id] if owner else []
+        if len(bound) == 1 and bound[0][0] == "value":
+            return bound[0][1]
+    return node
+
+
+def names_project(node, fields=PROJECT_FIELDS, m=None):
+    """True for `project`, x.project, x["project"] and x.get("project"): a project's name as it was typed or stored. Also through
+    what only respells it: .lower(), .strip(), str(...), `project or ""`."""
+    if isinstance(node, ast.BoolOp):
+        return any(names_project(n, fields, m) for n in node.values)
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in WRAPS:
+        return names_project(node.func.value, fields, m)
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "str" and node.args:
+        return names_project(node.args[0], fields, m)
+    if isinstance(node, (ast.Name, ast.Attribute)):
+        name = node.id if isinstance(node, ast.Name) else node.attr
+    elif isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Constant):
+        name = node.slice.value
+    elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "get" and node.args \
+            and isinstance(node.args[0], ast.Constant):
+        name = node.args[0].value
+    else:
+        return False
+    if isinstance(name, str) and (name in fields or name.endswith(("_project", "_proj"))):
+        return True
+    value = assigned(m, node)
+    return value is not node and names_project(value, fields)
+
+
+def one_key_maker(m):
+    """A project or build name becomes a key in one place and two project names are compared in one place (ghost/memory.py)."""
+    if not m.path.startswith(("ghost/", "hooks/")):
+        return
+    ours = lambda node: (m.path, m.at(node).name.split(".")[0]) in KEY_MAKERS
+    for call in m.nodes[ast.Call]:
+        fn, source = dotted(m, call.func), call
+        if not fn and isinstance(call.func, ast.Attribute) and call.func.attr in ("sub", "subn", "findall", "finditer", "split"):
+            source = assigned(m, call.func.value)
+            if isinstance(source, ast.Call) and dotted(m, source.func) == "re.compile":
+                fn = "re." + call.func.attr
+        if ours(call) or not fn.startswith("re."):
+            continue
+        pattern = source.args[0] if source.args else next((k.value for k in source.keywords if k.arg == "pattern"), None)
+        pattern = assigned(m, pattern)
+        if not isinstance(pattern, ast.Constant) or not isinstance(pattern.value, str):
+            continue
+        if not CLEANS.search(pattern.value) and not (fn in ("re.findall", "re.finditer") and re.search(r"\[|\\w", pattern.value)):
+            continue
+        args = call.args[1:] if source is call else call.args
+        rest = (n for a in args + [k.value for k in call.keywords] for n in ast.walk(a))
+        kept = fn == "re.compile" and KEY_CLASS.fullmatch(pattern.value.rstrip("+*?"))
+        if kept or any(names_project(n, NAMED, m) for n in rest):
+            m.report("project-key", call, "a name is cleaned into a key here, outside the one key maker")
+    for test in m.nodes[ast.Compare]:
+        sides = [test.left] + test.comparators
+        if ours(test) or not any(isinstance(op, (ast.Eq, ast.NotEq, ast.In, ast.NotIn)) for op in test.ops):
+            continue
+        fixed = lambda x: isinstance(x, ast.Constant) and x.value in (None, "", "(user notes)") or \
+            isinstance(x, (ast.Tuple, ast.List, ast.Set)) and all(map(fixed, x.elts))
+        rest = [x for x in sides if not names_project(x, m=m)]
+        if len(rest) < len(sides) and not (rest and all(map(fixed, rest))):
+            m.report("project-key", test, "two project names are compared as they were typed")
+
+
+def shell_keys(root):
+    """The same rule for the shell hooks: a hook never cleans a name itself (tr -cd, a [^a-z0-9_-] pattern) and never compares
+    two project names itself ([ "$project" = "$other" ])."""
+    def scripts(folder):
+        for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
+            path = os.path.join(folder, name)
+            if name.endswith(".sh"):
+                yield path
+            elif not name.startswith(".") and not os.path.islink(path) and os.path.isdir(path):
+                yield from scripts(path)
+
+    out = []
+    for path in scripts(os.path.join(root, "hooks")):
+        rel = os.path.relpath(path, root)
+        try:
+            with open(path, encoding="utf-8", errors="replace") as f:
+                lines = f.read().splitlines()
+        except OSError:
+            continue
+        for i, line in enumerate(lines, 1):
+            if line.lstrip().startswith("#"):
+                continue
+            if SHELL_CLEAN.search(line) or SHELL_STRIP.search(line):
+                out.append(Finding("project-key", rel, "", line.strip(), i, "a hook cleans a name into a key itself"))
+            if SHELL_SAME.search(line):
+                out.append(Finding("project-key", rel, "", line.strip(), i, "a hook compares two project names as they were typed"))
+    return out
 
 
 def typed(m, node, seen=()):
@@ -938,6 +1054,10 @@ def findings(root, rules):
         for m in modules:
             for check in (time_limits, guarded_json, fixed_waits, state_writes, typed_paths):
                 check(m)
+    if "project-key" in rules:
+        for m in modules:
+            one_key_maker(m)
+        out += shell_keys(root)
     if "bad-call" in rules:
         types = Types(modules)
         for m in modules:

@@ -38,7 +38,7 @@ Rules (BRIEF + MEMORY-RESEARCH.md section C):
   cards that show it; sharpening keeps it in place. A new line that finds no line it may push out lands on the project lean with a
   sheet candidate (lane 21a), as before. What ONE build sees is cut by the intent page (ghost/page.py).
 """
-import hashlib, math, os, re, unicodedata
+import contextlib, functools, hashlib, math, os, re, unicodedata
 
 SHEET_MAX = 12          # sheet lines the intent page prints, at most (lane 20c: the sheet itself keeps more, see SHEET_ROOM)
 SHEET_ROOM = 30         # sheet lines kept in all
@@ -370,11 +370,12 @@ def may_leave(lines, room, keep, guard=lasting):
     return list(lines) if len(lines) > keep else [l for l in lines if not guard(l)]
 
 
-def project_kind(state, project):
+def project_kind(state, project, key=None):
     """The kinds of work this project is about, from its name, its lean's wheres and its build records. set() = not known."""
+    require_keys(state)
     out = context_of(re.sub(r"[-_]", " ", project or ""))
     try:
-        d = state.read_json("lean/%s.json" % safe_name(project), {}) or {}
+        d = state.read_json("lean/%s.json" % (key or safe_name(project)), {}) or {}
         for l in d.get("lines") or []:
             if isinstance(l, dict):
                 out |= context_of(l.get("where"))
@@ -881,17 +882,477 @@ class Memory:
         return sorted(self.lines, key=lambda l: -rank(l, self.pick_no))
 
 
+# ---------------------------------------------------------------- the one key maker
+# Every file, folder and tag named after a project or a build gets its name here, and every comparison of two project names goes
+# through same_project. scripts/static_check.py (project-key) fails on a second cleaner or a raw comparison in ghost/ or hooks/.
+KEY_MAX = 80                 # characters in a key: the longest file name made from one (a build's own file, its temp copy) stays under 255
+_KEY_HASH = 24
+_PLAIN = re.compile(r"[a-z0-9_-]+")
+_HASHED = re.compile(r"[a-z0-9_-]{1,%d}~[0-9a-f]{%d}" % (KEY_MAX - _KEY_HASH - 1, _KEY_HASH))
+RESERVED = ("general",)      # intent/general.json. Every other file Ghost Intel keeps beside the project files starts with "_".
+
+
+def _fold(name):
+    """A name as it is compared: one Unicode form and no case, so an accent typed two ways or a capital is the same name."""
+    return unicodedata.normalize("NFC", unicodedata.normalize("NFD", name).casefold())
+
+
+def _key(ident, reserved=()):
+    """The file name of one folded name: the name itself while it is plain (a-z 0-9 _ -), short and not a name Ghost Intel keeps
+    for itself; else the plain start of it, "~" and a hash of ALL of it. "~" is in no plain key, so two names never share one."""
+    mine = ident in reserved or bool(reserved) and ident.startswith("_") and re.search(r"[a-z0-9]", ident)
+    if _PLAIN.fullmatch(ident) and len(ident) <= KEY_MAX and not mine:
+        return ident
+    read = "".join(_PLAIN.findall(unicodedata.normalize("NFKD", ident)))[:KEY_MAX - _KEY_HASH - 1]
+    return "%s~%s" % (read if re.search(r"[a-z0-9]", read) else "id",
+                      hashlib.sha256(ident.encode("utf-8", "surrogatepass")).hexdigest()[:_KEY_HASH])
+
+
+@functools.lru_cache(maxsize=4096)
+def _project_key(name):
+    return _key(_fold(name).replace(" ", "") or "unknown", RESERVED)
+
+
 def safe_name(project):
-    """The one normalized project key: the lean file's name (lowercase, only a-z 0-9 _ -). Everything that compares project names
-    (the seed's forget, the one-time history move) compares THIS, never the raw name ("MyApp" and "myapp" are one project).
-    A name that leaves no a-z letter or digit ("東京", "!!!") gets a key from its whole name instead ("id~" and a hash; "~" is in
-    no other key), so two such names never share a memory; a name of only - and _ keeps itself."""
+    """The one project key: the lean file's name, and the name of everything else kept per project. Capitals, plain spaces and the
+    Unicode form do not count ("My App", "myapp" and "MyApp" are one project, and so is "Café" typed either way); every other
+    character does ("north+shop" is not "north=shop", "Café" is not "Cafe"). A key is never a name: do not pass one back in."""
+    return _project_key(project if isinstance(project, str) and project else str(project or "unknown"))
+
+
+def same_project(a, b):
+    """Are these two spellings one project? The only way two project names are compared."""
+    if not (isinstance(a, str) and a.strip() and isinstance(b, str) and b.strip()):
+        return a == b                                    # a missing name is no project: it matches only another missing one
+    return safe_name(a) == safe_name(b)
+
+
+def among(name, names):
+    """Is this project one of these, however each was spelled?"""
+    return any(same_project(name, n) for n in names)
+
+
+@functools.lru_cache(maxsize=4096)
+def build_key(name):
+    """Keep the aliases used in build commands without losing punctuation inside a name or splitting an emoji."""
+    ident = _fold(name).strip().rstrip("!?").rstrip()
+    if _HASHED.fullmatch(ident):
+        return ident
+    if not any(c == "_" or unicodedata.category(c)[0] in "LMNS" for c in ident):
+        return ""
+    # A standalone number in "Build #1" can also be written "Build 1" or "build-1".
+    ident = re.sub(r"(?<!\S)#(?=[0-9]+(?: |$))", "", ident)
+    return _key(re.sub(" +", "-", ident))
+
+
+def key_label(key):
+    """A key as a person reads it: its plain start."""
+    return key.split("~", 1)[0]
+
+
+def stored_key(key):
+    """Allow only an actual key when a command already has a file name."""
+    if not (_HASHED.fullmatch(key) or key and key == safe_name(key)):
+        raise ValueError("--project is required")
+    return key
+
+
+def _legacy_plain(name):
+    return "".join(_PLAIN.findall(name.lower()))
+
+
+def plain_letters(name):
+    """Only the a-z and 0-9 of a name, to find it as a word in a file name. Never a storage key."""
+    return _legacy_plain(name or "").replace("-", "").replace("_", "")
+
+
+def old_keys(project):
+    """The keys older versions gave this name, without today's: what the one-time move (rekey_once) looks for."""
     name = project or "unknown"
-    old = re.sub(r"[^a-z0-9_-]", "", name.lower())
-    whole = " ".join(unicodedata.normalize("NFC", name).lower().split())    # the same name however it was typed or stored
-    if re.search(r"[a-z0-9]", old) or old == whole:
-        return old or "unknown"
-    return "id~" + hashlib.sha256(whole.encode("utf-8", "surrogatepass")).hexdigest()[:24]
+    first = _legacy_plain(name)
+    whole = " ".join(unicodedata.normalize("NFC", name).lower().split())
+    second = first if re.search(r"[a-z0-9]", first) or first == whole else "id~" + hashlib.sha256(whole.encode("utf-8", "surrogatepass")).hexdigest()[:24]
+    long = "%s~%s" % (second[:55], hashlib.sha256(second.encode()).hexdigest()[:24])     # its part of a build's own file name
+    return [k for k in dict.fromkeys((second or "unknown", first or "unknown", long)) if k != safe_name(project)]
+
+
+def old_notice(project):
+    """The mark older versions left in <state>/notices/ once this project was told about the history seed."""
+    first = _legacy_plain(project)
+    return "seed-%s-%s" % (first if re.search(r"[a-z0-9]", first) else "",
+                           hashlib.sha256(project.encode("utf-8", "surrogateescape")).hexdigest()[:16])
+
+
+def old_build_key(name):
+    """The key older versions gave a build name: cut at 80, every character but a-z 0-9 _ - turned into a dash."""
+    return "-".join(_PLAIN.findall(str(name or "").lower())).strip("-")[:80]
+
+
+REKEYED = "keys.json"        # <state>/keys.json: the one-time move below has run
+
+
+def known_names(state, pending=()):
+    """{key: [every spelling of that project the logs and records hold]}. Read by the one-time jobs only: it reads both logs."""
+    out = {}
+
+    def add(rec):
+        name = rec.get("project") if isinstance(rec, dict) else None
+        if isinstance(name, str) and name.strip() and name not in out.setdefault(safe_name(name), []):
+            out[safe_name(name)].append(name)
+    for rel in ("forks.jsonl", "record.jsonl"):
+        for r in state.read_jsonl(rel):
+            add(r)
+    for r in pending:
+        add(r)
+    for folder in ("seeds", "builds", "review-pending"):
+        for stem in _stems(state, folder):
+            add(_record(state, "%s/%s.json" % (folder, stem)))
+    for rel in _review_files(state):                     # a kept review names its project in full
+        add(_record(state, rel))
+    return out
+
+
+ENDS = ("", ".prev")         # a file of the state and its last good copy: each is found and moved on its own
+
+
+def _listed(state, *parts):
+    """The names in one folder of the state: [] when it is not there or is a link (nothing is moved through one). A folder that
+    is there and cannot be read raises, so the move is not marked as done over files it never saw."""
+    p = state.path("/".join(parts))
+    if os.path.islink(p):
+        return []
+    try:
+        return sorted(os.listdir(p))
+    except (FileNotFoundError, NotADirectoryError):
+        return []
+
+
+def _stems(state, folder, ext=".json"):
+    """Every file in one folder of the state, without its ending. A save that was cut off can leave only the last good copy."""
+    return sorted({f[:-len(e)] for f in _listed(state, folder) for e in (ext, ext + ".prev") if f.endswith(e)})
+
+
+def _review_files(state):
+    """review/<key>/<run>.json and review/<key>/approved/<run>.json, as paths in the state."""
+    return [folder + "/" + stem + ".json" for key in _listed(state, "review")
+            if not os.path.islink(state.path("review/" + key))
+            for folder in ("review/" + key, "review/" + key + "/approved") for stem in _stems(state, folder)]
+
+
+def _record(state, rel):
+    """Some older records have a backup even though State no longer keeps one for this folder."""
+    rec = state.read_json(rel, None)
+    if rec is None and os.path.lexists(state.path(rel + ".prev")):
+        rec = state.read_json(rel + ".prev", None)
+    return rec
+
+
+def _move(state, old, new):
+    """A backup belongs to its own primary. Never fill a hole in a different spelling's pair."""
+    if old == new:
+        return False
+    a, b = state.path(old), state.path(new)
+    # Keep the primary at both names until its backup has moved. A retry can recognize its own unfinished pair by identity.
+    if os.path.isfile(a) and os.path.isfile(b) and not os.path.islink(a) and not os.path.islink(b) and os.path.samefile(a, b):
+        if os.path.lexists(a + ".prev") and not os.path.lexists(b + ".prev"):
+            os.replace(a + ".prev", b + ".prev")
+        os.remove(a)
+    elif os.path.lexists(b) or os.path.lexists(b + ".prev"):
+        return True
+    elif os.path.lexists(a) and os.path.lexists(a + ".prev"):
+        os.link(a, b, follow_symlinks=False)
+        os.replace(a + ".prev", b + ".prev")
+        os.remove(a)
+    elif os.path.lexists(a):
+        os.replace(a, b)
+    elif os.path.lexists(a + ".prev"):
+        os.replace(a + ".prev", b + ".prev")
+    return False
+
+
+def _aside(state, rel):
+    """Take a file no single project can be shown to own out of every project's reach, whole: <state>/unowned/<its old path>."""
+    state.dirs(state.path("unowned/" + os.path.dirname(rel)))
+    for end in ENDS:
+        a, b, n = state.path(rel + end), state.path("unowned/" + rel + end), 0
+        if os.path.lexists(a):
+            while os.path.lexists(b):
+                n += 1
+                b = state.path("unowned/%s.%d%s" % (rel, n, end))
+            os.replace(a, b)
+
+
+def _drop(state, rel):
+    for end in reversed(ENDS):
+        path = state.path(rel + end)
+        if os.path.lexists(path):
+            with contextlib.suppress(FileNotFoundError):
+                os.remove(path)
+
+
+def _union(first, second):
+    rows = list(first or [])
+    for item in second or []:
+        if item not in rows:
+            rows.append(item)
+    return rows
+
+
+def _joined(mine, theirs, intent=False):
+    """A retry can see the merged file and either input. Match by content and return the ids the sheet must follow."""
+    out, lines, ids = {**theirs, **mine}, [], {}
+    fields = ("what", "why") if intent else ("text", "topic", "stance", "where")
+    prefix = "I" if intent else "P"
+    n = max([int(mine.get("next") or 1)] + [int(d) + 1 for l in mine.get("lines") or [] for d in re.findall(r"\d+$", str(l.get("id")))])
+    have = {}
+    for source in (mine, theirs):
+        for row in source.get("lines") or []:
+            signature = tuple(as_text(row.get(k)) for k in fields)
+            kept = have.get(signature) if source is theirs else None
+            if kept is None:
+                kept = dict(row)
+                if source is theirs or not kept.get("id"):
+                    kept["id"] = "%s%d" % (prefix, n)
+                    n += 1
+                have[signature] = kept
+                lines.append(kept)
+            elif row.get("evidence"):
+                kept["evidence"] = _union(kept.get("evidence"), row["evidence"])
+            if source is theirs and row.get("id"):
+                ids[row["id"]] = kept["id"]
+    out["lines"] = lines
+    if intent:
+        if mine.get("left_out") or theirs.get("left_out"):
+            out["left_out"] = {**(theirs.get("left_out") or {}), **(mine.get("left_out") or {})}
+        for k in ("fonts", "unknown"):
+            if mine.get(k) or theirs.get(k):
+                out[k] = _union(mine.get(k), theirs.get(k))
+        return out, ids
+    out.update(next=n, pick_no=max(int(mine.get("pick_no") or 0), int(theirs.get("pick_no") or 0)))
+    for k in ("learned", "ended"):
+        both = _union(mine.get(k), theirs.get(k))
+        if both:
+            out[k] = both
+    a, b = mine.get("dials") or {}, theirs.get("dials") or {}
+    dials = {k: _union(a.get(k), b.get(k)) for k in {**a, **b}}
+    if dials:
+        out["dials"] = dials
+    return out, ids
+
+
+def rekey_once(state, journal=None):
+    """Return a failed attempt's error without marking it complete. The next use must try again, even on this State."""
+    root = getattr(state, "root", None)
+    if root is None or getattr(state, "_rekeyed", False):
+        return
+    if not os.path.exists(os.path.join(root, REKEYED)):
+        try:
+            with state.lock():
+                if not os.path.exists(os.path.join(root, REKEYED)):
+                    _rekey(state, journal)
+                    if not os.access(root, os.W_OK):
+                        return  # The scan succeeded. Only the marker must wait for a writable open.
+                    state.write_json(REKEYED, {"version": 1})
+        except OSError as error:
+            return error
+    state._rekeyed = True
+
+
+def require_keys(state, journal=None):
+    """A legacy path can belong to a different project until the whole scan succeeds."""
+    error = rekey_once(state, journal)
+    if error:
+        raise error
+
+
+def _unowned_snapshot(rel, journal):
+    return "unowned/journal/%s.json" % _key("%s@%s" % (rel, journal.get("jid")))
+
+
+def journal_files(state, journal):
+    """An older process may have committed a snapshot after the move. Only redirect what it saved, never the new owner's file."""
+    require_keys(state, journal)
+    files = dict(journal["files"])
+    for row in journal.get("record") or []:
+        name = row.get("project")
+        if not isinstance(name, str) or not name:
+            continue
+        key = safe_name(name)
+        to = "lean/%s.json" % key
+        if to in files:
+            continue
+        for old in old_keys(name):
+            rel = "lean/%s.json" % old
+            if rel not in files:
+                continue
+            mine, theirs = state.read_json(to, None), files.pop(rel)
+            files[to], ids = _joined(mine, theirs) if mine is not None else (theirs, {})
+            if isinstance(files.get("sheet.json"), dict):
+                _redirect(files["sheet.json"], "sheet.json", {key: [name]}, {old: key}, {old: ids})
+    for rel in list(files):
+        if rel.startswith("lean/") and rel.endswith(".json") and len(rel[5:-5]) > KEY_MAX:
+            files[_unowned_snapshot(rel, journal)] = files.pop(rel)
+    return files.items()
+
+
+def _rekey(state, journal=None):
+    """A file goes only to the ONE project known to have made it: the full name stored in it (a seed record, a build, a review),
+    else the one project in the logs an older version gave that key. Two old files of one project are joined. A file two
+    projects made, or one whose key a known project now has, is set aside whole (_aside): no project reads it by its name."""
+    if journal is None:
+        journal = state.read_json("journal.json", None)
+    journal = journal if isinstance(journal, dict) else {}
+    pending = dict(journal.get("files") or [])
+    names = known_names(state, journal.get("record") or [])
+    owner = {}                                           # an old key -> the one project that made it (None: more than one did)
+    for key, spellings in names.items():
+        for old in {o for n in spellings for o in old_keys(n)}:
+            owner[old] = key if owner.get(old, key) == key and old not in names else None
+    fallback = owner.get("unknown")
+    if fallback and not any(_legacy_plain(n) for n in names[fallback]):
+        del owner["unknown"]                             # a single unnamed fallback does not establish ownership
+    line_ids, obsolete = {}, []
+    for folder, ext in (("lean", ".json"), ("intent", ".json"), ("pages", ".md")):
+        stems = set(_stems(state, folder, ext))
+        if folder == "lean":
+            stems.update(rel[5:-5] for rel in pending if rel.startswith("lean/") and rel.endswith(".json"))
+        for old in sorted(stems):
+            if old not in owner or folder == "intent" and old in RESERVED:     # intent/general.json is everyone's, never a project's
+                continue
+            rel, to = "%s/%s%s" % (folder, old, ext), "%s/%s%s" % (folder, owner[old], ext)
+            if not owner[old]:
+                _aside(state, rel)
+                if rel in pending:
+                    pending[_unowned_snapshot(rel, journal)] = pending.pop(rel)
+                continue
+            if rel not in pending and to not in pending and not _move(state, rel, to):
+                continue
+            if folder == "pages":
+                _aside(state, rel)
+                continue
+            mine = pending[to] if to in pending else state.read_json(to, None)
+            theirs = pending[rel] if rel in pending else state.read_json(rel, None)
+            try:
+                both, ids = _joined(mine, theirs, folder == "intent") if mine is not None else (theirs, {})
+            except (AttributeError, TypeError, ValueError):
+                _aside(state, rel)
+                continue
+            if folder == "lean":
+                line_ids[old] = ids
+            state.write_json(to, both)
+            if rel in pending:
+                # The original journal can still replay the newer snapshot if cleanup stops halfway.
+                _drop(state, rel)
+                del pending[rel]
+                pending[to] = both
+            else:
+                if to in pending:
+                    pending[to] = both
+                obsolete.append(rel)
+    seeds = {}                                           # a seed record names its project in full
+    for stem in _stems(state, "seeds"):
+        rec = _restore_record(state, "seeds/%s.json" % stem)
+        name = rec.get("project") if isinstance(rec, dict) else None
+        if isinstance(name, str) and name.strip() and stem in old_keys(name) + [safe_name(name)]:
+            seeds.setdefault(safe_name(name), []).append((stem, rec))
+    for key, got in seeds.items():
+        old = [stem for stem, _ in got if stem != key]
+        if old and (len(got) > 1 or _move(state, "seeds/%s.json" % old[0], "seeds/%s.json" % key)):
+            # two records of one project: the newest says what the person chose last, and of two as new an opt-out stands
+            when = lambda rec: rec.get("at") if isinstance(rec.get("at"), (int, float)) and not isinstance(rec.get("at"), bool) else 0
+            last = max((rec for _, rec in got), key=lambda rec: (when(rec), rec.get("status") == "forgotten"))
+            state.write_json("seeds/%s.json" % key, last)
+            for stem in old:
+                _drop(state, "seeds/%s.json" % stem)
+    for stem in _stems(state, "builds"):                 # a build record names its build and its project in full
+        rec = state.read_json("builds/%s.json" % stem, None)
+        if not isinstance(rec, dict):
+            continue
+        b, at, p = stem.partition("@")
+        build, name = rec.get("build"), rec.get("project")
+        if isinstance(build, str) and b == old_build_key(build) and build_key(build):
+            b = build_key(build)
+        if p and isinstance(name, str) and p in old_keys(name):
+            p = safe_name(name)
+        if _move(state, "builds/%s.json" % stem, "builds/%s%s%s.json" % (b, at, p)):
+            _aside(state, "builds/%s.json" % stem)
+    for stem in _stems(state, "review-pending"):         # a waiting review names its project and its run
+        rec = _restore_record(state, "review-pending/%s.json" % stem)
+        if isinstance(rec, dict) and isinstance(rec.get("project"), str) and isinstance(rec.get("run_id"), str):
+            if _move(state, "review-pending/%s.json" % stem, review_marker(rec["project"], rec["run_id"])):
+                _drop(state, "review-pending/%s.json" % stem)
+    emptied = set()
+    for rel in _review_files(state):                     # a kept review names its project in full: each run goes to its own
+        rec = _restore_record(state, rel)
+        name = rec.get("project") if isinstance(rec, dict) else None
+        folder, key, rest = rel.split("/", 2)
+        if isinstance(name, str) and name.strip() and key in old_keys(name):
+            to = "/".join((folder, safe_name(name), rest))
+            state.dirs(state.path(os.path.dirname(to)))
+            if _move(state, rel, to):
+                _aside(state, rel)
+            emptied.update(("%s/%s/approved" % (folder, key), "%s/%s" % (folder, key)))
+    for rel in sorted(emptied, key=len, reverse=True):   # a folder left empty goes; one that still holds a run stays
+        with contextlib.suppress(OSError):
+            os.rmdir(state.path(rel))
+    for rel in ("reflect.json", "sheet.json"):
+        current = state.read_json(rel, None)
+        if isinstance(current, dict):
+            before = repr(current)
+            _redirect(current, rel, names, owner, line_ids)
+            if repr(current) != before:
+                state.write_json(rel, current)
+        if isinstance(pending.get(rel), dict):
+            _redirect(pending[rel], rel, names, owner, line_ids)
+    if pending:
+        journal["files"] = [[rel, data] for rel, data in pending.items()]
+        state.write_json("journal.json", journal)
+    # Keep the inputs until the sheet and any committed snapshot can find their new line ids, even after a crash.
+    for rel in obsolete:
+        _drop(state, rel)
+
+
+def _restore_record(state, rel):
+    rec = _record(state, rel)
+    if isinstance(rec, dict) and not os.path.lexists(state.path(rel)) and os.path.lexists(state.path(rel + ".prev")):
+        os.replace(state.path(rel + ".prev"), state.path(rel))
+    return rec
+
+
+def _redirect(sheet_, rel, names, moved, line_ids):
+    if rel == "reflect.json":
+        for old, key in moved.items():
+            if old in sheet_:
+                sheet_.setdefault(key or "unowned/" + old, sheet_.pop(old))
+        return
+
+    def ref(r):                                          # "lean/<key>.json:P3", the line a sheet line or candidate started on
+        f, sep, line = r.partition(".json:") if isinstance(r, str) else ("", "", "")
+        old = f[5:]
+        if not sep or not f.startswith("lean/") or old not in moved:
+            return r
+        if not moved[old]:
+            return "unowned/" + r
+        return "lean/%s.json:%s" % (moved[old], line_ids.get(old, {}).get(line, line))
+    for c in sheet_.get("candidates") or []:         # how many projects asked for a thing: one project is never counted twice
+        if isinstance(c, dict) and isinstance(c.get("projects"), list):
+            keys = (moved.get(p, p) for p in c["projects"] if isinstance(p, str))
+            c["projects"] = list(dict.fromkeys(k for k in keys if k))
+        if isinstance(c, dict) and "lean" in c:
+            c["lean"] = ref(c["lean"])
+    for l in sheet_.get("lines") or []:
+        if isinstance(l, dict) and "from_lean" in l:
+            l["from_lean"] = ref(l["from_lean"])
+    for c in sheet_.get("ctx") or []:                # a history line tagged with a file's name is tagged with the project's name
+        tag = c.get("project") if isinstance(c, dict) else None
+        key = moved.get(tag) or (tag if "~" in tag and tag in names else None) if isinstance(tag, str) else None
+        if key and safe_name(tag) not in names:
+            c["project"] = names[key][0]
+
+
+def review_marker(project, run_id):
+    """<state>/review-pending/<project key>@<run id>.json. "@" is in no key and no run id, so no two reviews share a marker."""
+    return "review-pending/%s@%s.json" % (safe_name(project), run_id)
 
 
 _migrating = False
@@ -901,6 +1362,7 @@ def _ensure_migrated(state):
     """The one-time move of lane 8 history (lines marked from_history on a lean, dial items in a `seed` bucket) to the general
     context (ghost/seed.migrate_once), on EVERY path that loads a memory: GHOST_AUTOSEED=0 and a hand `ghost-fork seed` included. Once
     it has run, this is one stat. It never raises: a failed move leaves the old state alone and is tried again next time."""
+    require_keys(state)
     if _migrating or getattr(state, "root", None) is None or os.path.exists(os.path.join(state.root, "seeds", "_migrated-lane10.json")):
         return
     try:
@@ -918,27 +1380,35 @@ _CONTENT = re.compile(
     r"students?|patients?|bookings?|tickets?|today's)\b", re.I)
 
 
-def _names_project(text, project):
-    toks = [t for t in re.split(r"[-_]", safe_name(project)) if len(t) >= 3]
-    low = (text or "").lower()
-    return bool(_CONTENT.search(low)) or any(re.search(r"\b%s\b" % re.escape(t), low) for t in toks)
+def _name_words(key, names=()):
+    """How a project's name can appear in a line: each word of every spelling the logs hold, and each part of its key with anything
+    but letters between its letters (the key "bluefinch" is the name "Blue Finch": a key is not the name)."""
+    words = [w for n in names for w in re.findall(r"[^\W_]+", _fold(n)) if len(w) >= 3]
+    parts = [t for t in re.split(r"[-_]", key_label(key)) if len(t) >= 3]
+    whole = [r"(?<![a-z0-9])%s(?![a-z0-9])" % re.escape(_fold(n).strip()) for n in names if n.strip()]      # the name itself, however short
+    return whole + [r"\b%s\b" % re.escape(w) for w in dict.fromkeys(words)] + [r"\b%s\b" % r"[\W_]*".join(map(re.escape, t)) for t in parts]
 
 
-def _strip_project(where, project):
+def _names_project(text, key, names=()):
+    low = _fold(text or "")
+    return bool(_CONTENT.search(low)) or any(re.search(w, low) for w in _name_words(key, names))
+
+
+def _strip_project(where, key, names=()):
     """A `where` with this project's own content words and name taken out ('category card progress bars' -> 'card progress bars')."""
-    toks = [t for t in re.split(r"[-_]", safe_name(project)) if len(t) >= 3]
     w = _CONTENT.sub(" ", where or "")
-    for t in toks:
-        w = re.sub(r"\b%s\b" % re.escape(t), " ", w, flags=re.I)
+    for t in _name_words(key, names):
+        w = re.sub(t, " ", w, flags=re.I)
     return norm_where(w)
 
 
-def looks_general(line, project):
-    """An older lean line (no `general` tag) that reads as the person's taste in general: it does not name this project's content,
-    it is not history, and it did not break more than it held."""
+def looks_general(line, key, names=()):
+    """An older lean line (no `general` tag) that reads as the person's taste in general: it does not name this project's content
+    or the project itself (its key, and every spelling of its name in `names`), it is not history, and it did not break more than
+    it held."""
     if "general" in line or line.get("from_history") or float(line.get("broke", 0)) > float(line.get("held", 0)):
         return False
-    return bool(as_text(line.get("text"))) and not _names_project(line.get("text"), project)
+    return bool(as_text(line.get("text"))) and not _names_project(line.get("text"), key, names)
 
 
 def carry_once(state):
@@ -946,6 +1416,7 @@ def carry_once(state):
     as weak (`unsure`) lines, strongest first, through Memory.add (so the 12-line cap and the same-thing check hold, and anything pushed
     out goes to archive.jsonl). The lean keeps its lines. The project's content words are taken out of a `where` ('finance
     dashboards' -> 'dashboards'). A carried line that clashes with one already there is held back and never counts as a break on it. Never raises; a failure leaves everything as it was and is tried again on the next load."""
+    require_keys(state)
     root = getattr(state, "root", None)
     if root is None or _migrating or os.path.exists(os.path.join(root, CARRY_MARKER)):
         return None
@@ -958,16 +1429,16 @@ def carry_once(state):
             if os.path.exists(os.path.join(root, CARRY_MARKER)):
                 return None
             sh = Memory(state, "sheet.json", SHEET_ROOM, "sheet")
-            offers = []
+            offers, names = [], known_names(state)
             for f in files:
                 project = f[:-5]
                 d = state.read_json("lean/" + f, {}) or {}
                 for l in d.get("lines") or []:
-                    if isinstance(l, dict) and looks_general(l, project):
+                    if isinstance(l, dict) and looks_general(l, project, names.get(project, ())):
                         offers.append((project, l))
             out = []
             for project, l in sorted(offers, key=lambda x: -rank(x[1], x[1].get("touched", 0))):
-                where = _strip_project(l.get("where", ""), project)
+                where = _strip_project(l.get("where", ""), project, names.get(project, ()))
                 res = sh.add(l["text"], l.get("topic"), l.get("stance"), where=where, area=l.get("area"), general=True, unsure=True,
                              broke={x["id"] for x in sh.lines})       # an old line offered once is never a break on a line already there
                 nid = res.split(":", 1)[1].split("->")[-1] if res.startswith(("added:", "replaced:")) else None
@@ -989,9 +1460,19 @@ def sheet(state):
 
 
 def lean(state, project):
+    return lean_at(state, safe_name(project))
+
+
+def lean_at(state, key):
+    """The lean kept under this key (a lean file's name without .json): for code that walks the files, which holds keys, not names."""
     _ensure_migrated(state)
-    safe = safe_name(project)
-    return Memory(state, "lean/%s.json" % safe, LEAN_MAX, "lean:" + safe)
+    return Memory(state, "lean/%s.json" % key, LEAN_MAX, "lean:" + key)
+
+
+def project_rel(state, folder, project):
+    """<folder>/<this project's key>.json, once any file an older version left under another key has moved (rekey_once)."""
+    require_keys(state)
+    return "%s/%s.json" % (folder, safe_name(project))
 
 
 CTX_SHOW_MAX = 5      # context lines the page and the model prompt show, at most (short and plain: history is only a little background)
